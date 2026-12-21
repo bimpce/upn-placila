@@ -1,7 +1,7 @@
 // Iz besed s položaji (PDF besedilo ali OCR) sestavi vrstice seznama obveznosti.
 import { tidyText } from './latin2';
-import { formatIban } from './iban';
-import { compactReference } from './reference';
+import { formatIban, ibanError } from './iban';
+import { checkReference, compactReference } from './reference';
 
 export interface Word {
   text: string;
@@ -85,14 +85,20 @@ const LOOKALIKE: Record<string, string> = { O: '0', o: '0', D: '0', I: '1', l: '
  * Vrne popravljene besede; kontrolo po modulu 97 nato opravi preverjanje, polje pa je označeno.
  */
 function repairIban(words: Word[], i: number): { used: Word[]; text: string } | null {
-  if (!/^[S5$][I1l|!]/.test(words[i].text)) return null;
+  if (!/^[S5$][I1l|!]/.test(words[i].text) || /^SI\d{17}$/.test(words[i].text)) return null;
   const used = [words[i]];
   let raw = words[i].text;
-  while (raw.length < 19 && words[i + used.length]) {
+  // Sosednje skupine številk; enoten dolg zapis ostane sam.
+  while (raw.length < 19 && words[i + used.length] && /^[\dOoIl]+$/.test(words[i + used.length].text)) {
     raw += words[i + used.length].text;
     used.push(words[i + used.length]);
   }
-  if (raw.length !== 19) return null;
+  // Odvečen ali manjkajoč znak v predponi (»SI156 …«): sprejme se le, če se ujema kontrola po modulu 97.
+  const tail = [...raw.slice(-17)].map((c) => LOOKALIKE[c] ?? c).join('');
+  if (raw.length !== 19) {
+    const fits = raw.length >= 18 && raw.length <= 21 && /^\d{17}$/.test(tail) && !ibanError(`SI${tail}`);
+    return fits ? { used, text: `SI${tail}` } : null;
+  }
   const body = raw.slice(2);
   // Večina mora biti že številk, sicer gre za navadno besedo.
   if (body.replace(/\D/g, '').length < 13) return null;
@@ -119,10 +125,28 @@ function leftoverReference(words: Word[], left: number, right: number): Span | u
   const used = words.filter((w) => w.x0 >= left && w.x1 <= right && !/^(€|EUR)$/i.test(w.text) && /[\p{L}\p{N}]/u.test(w.text));
   const raw = used.map((w) => w.text).join('').replace(/^[|[\](){}:;.,'"]+|[|[\](){}:;.,'"]+$/g, '');
   if (raw.replace(/\D/g, '').length < 3) return undefined;
+  return { text: fixReference(raw) ?? raw, used, conf: 0, x0: used[0].x0, x1: used.at(-1)!.x1 };
+}
+
+/** Sklic s pokvarjeno predpono (»S4129 …«, »SII2 …«). Vrne popravek le, če ga potrdi preverjanje. */
+function fixReference(raw: string): string | null {
+  const text = raw.replace(/[–—]/g, '-');
+  if (!/^[S5$]/.test(text)) return null;
   const digits = (s: string) => [...s].map((c) => LOOKALIKE[c] ?? c).join('');
-  const m = /^[S5$][I1l|!L](.{2})(.*)$/.exec(raw.replace(/[–—]/g, '-'));
-  const fixed = m ? `SI${digits(m[1])}${digits(m[2])}` : '';
-  return { text: /^SI\d{2}[\d-]+$/.test(fixed) ? fixed : raw, used, conf: 0, x0: used[0].x0, x1: used.at(-1)!.x1 };
+  const candidate = (cut: number) => {
+    const c = `SI${digits(text.slice(cut))}`;
+    return /^SI\d{2}[\d-]+$/.test(c) ? c : null;
+  };
+  const valid = (c: string) => !checkReference(c).error;
+  // Najprej popravek, ki ga potrdi kontrolna številka. Drugi znak je lahko karkoli (»I« prebran kot »4«) ali pa je izpadel.
+  for (const cut of [2, 1, 3]) {
+    const c = candidate(cut);
+    if (c?.startsWith('SI12') && valid(c)) return c;
+  }
+  const c = candidate(2);
+  if (!c) return null;
+  // Brez kontrolne številke: le če predpona očitno pomeni »SI«, ali za SI00 pravilne oblike.
+  return /^[S5$][I1l|!L]/.test(text) || (c.startsWith('SI00') && valid(c)) ? c : null;
 }
 
 interface Extracted {
@@ -173,6 +197,10 @@ function extract(line: Line): Extracted {
       return near && (isDigitsToken(next.text) || (sofar.startsWith('RF') && /^[A-Z0-9]+$/.test(next.text)));
     });
     remove(out.reference.used);
+    // »S12 …« brez črke I bi se sicer bralo kot model 21.
+    const raw = out.reference.used.map((w) => w.text).join('');
+    const fixed = /^SI/i.test(raw) ? null : fixReference(raw);
+    if (fixed?.startsWith('SI12') && !checkReference(fixed).error) out.reference = { ...out.reference, text: fixed, conf: 0 };
   } else if (out.iban) {
     out.reference = leftoverReference(words, out.iban.x1, out.amount?.x0 ?? Infinity);
     if (out.reference) remove(out.reference.used);
@@ -272,10 +300,11 @@ export function parseWords(words: Word[]): ParseResult {
     const nameWords = [...nameBefore, ...nameMain, ...nameAfter];
     return {
       no: main.no ?? '',
-      name: tidyText(nameWords.map((w) => w.text).join(' ').replace(/\|/g, '')),
+      name: tidyText(nameWords.map((w) => w.text).join(' ').replace(/\|/g, '').replace(/(\p{L})(?=(?:D\.O\.O|D\.D)\.?$)/u, '$1 ')),
       iban: iban ? formatIban(iban) : '',
       reference: compactReference(reference),
-      amount: main.amount?.text ?? '',
+      // Decimalna pika, prebrana namesto vejice.
+      amount: (main.amount?.text ?? '').replace(/^(\d+)\.(\d{1,2})$/, '$1,$2'),
       conf: {
         name: nameWords.length ? Math.min(...nameWords.map((w) => w.conf)) : 0,
         iban: ibanConf,

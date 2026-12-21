@@ -210,6 +210,19 @@ describe('razčlenjevanje seznama', () => {
     expect(read('SII2 1234567890120', 43).reference).toBe('SI121234567890120');
     expect(read('SII2 1234567890120', 43).name).toBe('Lizing');
   });
+  it('popravi predpono sklica le, če ga potrdi kontrola; IBAN z odvečnim znakom', () => {
+    const si12 = '123456789012' + mod11Digit('123456789012');
+    const good = iban('020100012345678');
+    const read = (account: string, ref: string) =>
+      parseWords(words([...header, [0, 30, '9.'], [50, 30, 'LEASE GOD.O.O.'], [220, 30, account], [380, 30, ref], [540, 30, '20.65']])).rows[0];
+    for (const bad of [`S4${'12' + si12}`, `S${'12' + si12}`, `SI412${si12}`.replace('SI4', 'S4')])
+      expect(read(good, bad).reference, bad).toBe('SI12' + si12);
+    const wrong = si12.slice(0, -1) + ((Number(si12.at(-1)) + 1) % 10);
+    expect(read(good, 'S412' + wrong).reference).toBe('S412' + wrong);
+    const r = read('SI1' + good.slice(2), 'SI12' + si12);
+    expect(r.iban.replace(/ /g, '')).toBe(good);
+    expect(r).toMatchObject({ reference: 'SI12' + si12, name: 'LEASE GO D.O.O.', amount: '20,65' });
+  });
   it('vrstice z neberljivim IBAN ne izpusti', () => {
     const r = parseWords(words([...header, [0, 30, '1.'], [50, 30, 'Nekdo'], [220, 30, '???'], [380, 30, 'SI00 1'], [540, 30, '10,00']]));
     expect(r.rows).toHaveLength(1);
