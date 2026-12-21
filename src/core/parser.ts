@@ -22,6 +22,8 @@ export interface ParsedRow {
   conf: { name: number; iban: number; reference: number; amount: number };
   y0: number;
   y1: number;
+  /** Polja, pri katerih se branja iste slike razlikujejo, z drugimi prebranimi vrednostmi. */
+  differs?: Partial<Record<'name' | 'iban' | 'reference' | 'amount', string[]>>;
 }
 
 export interface ParseResult {

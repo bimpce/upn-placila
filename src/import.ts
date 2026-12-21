@@ -1,5 +1,6 @@
 // Branje PDF in slik; vse teče v brskalniku, datoteke ne zapustijo naprave.
 import { binarize, removeRules, skewAngle } from './core/image';
+import { mergeResults, type Pass } from './core/merge';
 import { parseWords, type ParseResult, type Word } from './core/parser';
 
 export interface Imported {
@@ -42,6 +43,19 @@ function deskew(source: HTMLCanvasElement): HTMLCanvasElement {
   return c;
 }
 
+function resize(source: HTMLCanvasElement, width: number) {
+  const [c, ctx] = canvas(width, Math.round((source.height * width) / source.width));
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, c.width, c.height);
+  return c;
+}
+
+/** Trije različni pogledi na isto sliko: sivinska večja, črno-bela brez črt, sivinska srednja. */
+function variants(source: HTMLCanvasElement) {
+  const medium = resize(source, Math.round(source.width * 0.69));
+  return { display: medium, list: [source, prepareForOcr(medium), resize(source, Math.round(source.width * 0.81))] };
+}
+
 function prepareForOcr(source: HTMLCanvasElement): HTMLCanvasElement {
   const { width: w, height: h } = source;
   const ink = removeRules(binarize(grayOf(source), w, h), w, h);
@@ -68,7 +82,7 @@ async function ocrEngine(onProgress: (msg: string) => void) {
 type Worker = Awaited<ReturnType<typeof ocrEngine>>;
 
 async function ocrWords(worker: Worker, source: HTMLCanvasElement): Promise<Word[]> {
-  const { data } = await worker.recognize(prepareForOcr(source), {}, { blocks: true });
+  const { data } = await worker.recognize(source, {}, { blocks: true });
   return (data.blocks ?? []).flatMap((b) =>
     b.paragraphs.flatMap((p) =>
       p.lines.flatMap((l) => l.words.map((w) => ({ text: w.text, conf: w.confidence, x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1 }))),
@@ -79,17 +93,31 @@ async function ocrWords(worker: Worker, source: HTMLCanvasElement): Promise<Word
 export async function importFile(file: File, onProgress: (msg: string) => void): Promise<Imported> {
   const out: Imported = { pages: [], pageSizes: [], results: [], usedOcr: false };
   let worker: Worker | undefined;
+  let reading = 1;
   const add = async (c: HTMLCanvasElement, words: Word[] | null) => {
-    if (!words) {
-      c = deskew(c);
+    let display = c;
+    let result: ParseResult;
+    if (words) result = parseWords(words);
+    else {
       onProgress('Pripravljam prepoznavanje …');
-      worker ??= await ocrEngine(onProgress);
-      words = await ocrWords(worker, c);
+      worker ??= await ocrEngine((msg) => onProgress(`${msg} (branje ${reading} od 3)`));
+      const v = variants(deskew(c));
+      display = v.display;
+      const passes: Pass[] = [];
+      for (const [i, image] of v.list.entries()) {
+        reading = i + 1;
+        passes.push({ result: parseWords(await ocrWords(worker, image)), height: image.height });
+      }
+      result = mergeResults(passes);
+      // Okvirji vrstic morajo biti v točkah prikazane slike.
+      const base = passes.reduce((a, b) => (b.result.rows.length > a.result.rows.length ? b : a));
+      const k = display.height / base.height;
+      result.rows = result.rows.map((r) => ({ ...r, y0: r.y0 * k, y1: r.y1 * k }));
       out.usedOcr = true;
     }
-    out.pages.push(await toBlob(c));
-    out.pageSizes.push({ width: c.width, height: c.height });
-    out.results.push(parseWords(words));
+    out.pages.push(await toBlob(display));
+    out.pageSizes.push({ width: display.width, height: display.height });
+    out.results.push(result);
   };
 
   try {
@@ -107,7 +135,7 @@ export async function importFile(file: File, onProgress: (msg: string) => void):
       for (let n = 1; n <= pdf.numPages; n++) {
         onProgress(`Berem stran ${n} od ${pdf.numPages} …`);
         const page = await pdf.getPage(n);
-        const viewport = page.getViewport({ scale: 2200 / page.getViewport({ scale: 1 }).width });
+        const viewport = page.getViewport({ scale: 3200 / page.getViewport({ scale: 1 }).width });
         const [c, ctx] = canvas(Math.round(viewport.width), Math.round(viewport.height));
         await page.render({ canvas: c, canvasContext: ctx, viewport }).promise;
         const words: Word[] = [];
@@ -127,7 +155,7 @@ export async function importFile(file: File, onProgress: (msg: string) => void):
       const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
         throw new Error('Te datoteke ne znam odpreti. Uporabite PDF, JPG ali PNG.');
       });
-      const scale = Math.min(Math.max(1, 2200 / bitmap.width), 3000 / Math.max(bitmap.width, bitmap.height));
+      const scale = Math.min(Math.max(1, 3200 / bitmap.width), 4000 / Math.max(bitmap.width, bitmap.height));
       const [c, ctx] = canvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(bitmap, 0, 0, c.width, c.height);

@@ -12,6 +12,7 @@ import { parseWords, type Word } from '../src/core/parser';
 import { binarize, removeRules, skewAngle } from '../src/core/image';
 import { composePurpose, shorten, withPurpose, withShortName } from '../src/core/compose';
 import { bareName, fromGleif, fromNominatim, preferExact, queryName, sameEntity } from '../src/core/lookup';
+import { mergeResults } from '../src/core/merge';
 import { decodeLatin2 } from '../src/core/latin2';
 import { emptySettings, type Item, type Payer } from '../src/core/types';
 
@@ -266,7 +267,7 @@ describe('naziv in namen', () => {
   it('skrajša na 33 znakov in to označi', () => {
     const short = withShortName(item({ name: long }));
     expect([...short.name].length).toBeLessThanOrEqual(33);
-    expect(short.name).toBe('Zavarovalnica Vzajemna pomoč');
+    expect(short.name).toBe('Zavarovalnica Vzajemna pomoč deln');
     expect(short.fullName).toBe(long);
     expect(short.doubts.name).toContain(long);
     expect(shorten('A'.repeat(40), 33)).toHaveLength(33);
@@ -296,7 +297,7 @@ describe('iskanje naslova', () => {
     expect(queryName(full)).toBe('ZAVAROVALNICA TRIGLAV');
     expect(sameEntity(full, 'ZAVAROVALNICA TRIGLAV, d.d.')).toBe(true);
     const short = withShortName(item({ name: full, reference: 'SI00123456-7654321' }));
-    expect(short.name).toBe('ZAVAROVALNICA TRIGLAV D.D');
+    expect(short.name).toBe('ZAVAROVALNICA TRIGLAV D.D-NALOZBE');
     expect(withPurpose({ ...short, purposeManual: false }).purpose).toBe('ZAVAROVALNICA TRIGLAV D.D 123456-7654321');
   });
   it('natančno ujemanje ima prednost', () => {
@@ -317,4 +318,39 @@ describe('iskanje naslova', () => {
     const place = (house_number?: string) => ({ name: 'Primer', address: { road: 'Testna cesta', house_number, postcode: '2000', city: 'Maribor' } });
     expect(fromNominatim([place(), place('7')], 'Primer d.o.o.')).toEqual([{ name: 'Primer', street: 'Testna cesta 7', city: '2000 Maribor', source: 'OpenStreetMap' }]);
   });
+});
+
+describe('več branj iste slike', () => {
+  const si12 = '123456789012' + mod11Digit('123456789012');
+  const read = (p: Partial<Record<'name' | 'iban' | 'reference' | 'amount', string>>, height = 100) => ({
+    height,
+    result: {
+      rows: [{ no: '1', name: 'Nekdo', iban: iban('020100012345678'), reference: 'SI00123-456', amount: '29,51', ...p,
+        conf: { name: 100, iban: 100, reference: 100, amount: 100 }, y0: height * 0.1, y1: height * 0.2 }],
+    },
+  });
+  it('večina in kontrola odločita, razlike so označene', () => {
+    const [row] = mergeResults([
+      read({ reference: 'SI100123-456', amount: '' }),
+      read({ amount: '29,57' }, 200),
+      read({}, 300),
+    ]).rows;
+    expect(row).toMatchObject({ reference: 'SI00123-456', amount: '29,57' });
+    expect(row.differs!.amount).toEqual(['29,51']);
+    expect(row.differs!.reference).toEqual(['SI100123-456']);
+    expect(row.differs!.iban).toBeUndefined();
+  });
+  it('kontrolna številka premaga večino', () => {
+    const wrong = si12.slice(0, -1) + ((Number(si12.at(-1)) + 1) % 10);
+    const [row] = mergeResults([read({ reference: 'SI12' + wrong }), read({ reference: 'SI12' + wrong }), read({ reference: 'SI12' + si12 })]).rows;
+    expect(row.reference).toBe('SI12' + si12);
+  });
+});
+
+it('odstrani kratko smet pred nazivom, če je drugo branje nima', () => {
+  const read = (name: string) => ({
+    height: 100,
+    result: { rows: [{ no: '4', name, iban: '', reference: '', amount: '', conf: { name: 100, iban: 0, reference: 0, amount: 0 }, y0: 10, y1: 20 }] },
+  });
+  expect(mergeResults([read('Bi Nekdo d.d.'), read('Nekdo d.d.'), read('Nekdo d.d')]).rows[0].name).toBe('Nekdo d.d.');
 });

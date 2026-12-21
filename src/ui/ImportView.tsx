@@ -17,6 +17,10 @@ function toItems(data: Imported, settings: Settings, directory: Recipient[]): It
         if (row[key] && row.conf[key] < LOW) doubts[key] = 'Nezanesljivo prebrano, primerjajte s sliko.';
       };
       (['name', 'iban', 'reference', 'amount'] as const).forEach(check);
+      for (const [key, others] of Object.entries(row.differs ?? {}))
+        doubts[key as FieldKey] = others.length
+          ? `Branja se razlikujejo (tudi »${others.join('«, »')}«). Primerjajte s sliko.`
+          : 'Prebrano le pri delu branj, primerjajte s sliko.';
       // Znesek in sklic SI00 nimata kontrolne številke, zato ju pri prepoznavanju iz slike vedno preverite.
       if (data.usedOcr) {
         doubts.amount ??= 'Prebrano iz slike, primerjajte.';

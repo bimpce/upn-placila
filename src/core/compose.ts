@@ -26,12 +26,15 @@ export function composePurpose(name: string, reference: string): string {
 export const withPurpose = (item: Item): Item =>
   item.purposeManual ? item : { ...item, purpose: composePurpose(item.name, item.reference) };
 
+/** Naziv: prvih 33 znakov, da se ohrani čim več (tudi pripis za pravno obliko). */
+const cutName = (name: string) => [...name].slice(0, NAME_MAX).join('').replace(/[\s,.;:&/-]+$/, '');
+
 export function withShortName(item: Item): Item {
   const name = item.name.trim();
   if ([...name].length <= NAME_MAX) return item;
   return {
     ...item,
-    name: shorten(name, NAME_MAX),
+    name: cutName(name),
     fullName: name,
     doubts: { ...item.doubts, name: `Skrajšano na ${NAME_MAX} znakov. Celoten naziv: »${name}«.` },
   };
