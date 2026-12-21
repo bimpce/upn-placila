@@ -1,0 +1,221 @@
+import { readFileSync } from 'node:fs';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
+import { ibanError, mod97 } from '../src/core/iban';
+import { checkReference, mod11Digit } from '../src/core/reference';
+import { formatCents, parseAmount } from '../src/core/amount';
+import { upnFields, upnPayload } from '../src/core/upn';
+import { createCode, rasterize } from '../src/core/qr';
+import { allIssues, itemIssues } from '../src/core/validate';
+import { applyDirectory, newItem, updateDirectory } from '../src/core/directory';
+import { parseWords, type Word } from '../src/core/parser';
+import { binarize, removeRules, skewAngle } from '../src/core/image';
+import { decodeLatin2 } from '../src/core/latin2';
+import { emptySettings, type Item, type Payer } from '../src/core/types';
+
+beforeAll(async () => {
+  const wasm = readFileSync('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm');
+  await prepareZXingModule({ overrides: { wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) }, fireImmediately: true });
+});
+
+/** Umetni, a veljavni podatki. */
+export const iban = (bban: string) => `SI${String(98 - mod97(bban + 'SI00')).padStart(2, '0')}${bban}`;
+const payer: Payer = { name: 'Janez Čebelič', street: 'Šolska ulica 5', city: '2000 Maribor', iban: '' };
+const item = (p: Partial<Item> = {}) =>
+  newItem(emptySettings(), {
+    name: 'Zavarovalnica Žužek d.d.',
+    street: 'Miklošičeva 19',
+    city: '1000 Ljubljana',
+    iban: iban('020100012345678'),
+    reference: 'SI00 123-456',
+    amount: '1.234,56',
+    ...p,
+  });
+
+describe('IBAN', () => {
+  it('sprejme veljavnega, tudi s presledki', () => {
+    expect(ibanError('SI56 0201 0001 2345 678')).toBe(ibanError('SI56020100012345678'));
+    expect(ibanError(iban('020100012345678'))).toBeNull();
+  });
+  it('zavrne napačno kontrolo, dolžino in državo', () => {
+    const good = iban('020100012345678');
+    expect(ibanError(good.slice(0, -1) + ((Number(good.at(-1)) + 1) % 10))).toMatch(/modulu 97/);
+    expect(ibanError(good.slice(0, -1))).toMatch(/17/);
+    expect(ibanError('AT611904300234573201')).toMatch(/SI/);
+  });
+});
+
+describe('sklic', () => {
+  it('SI12: modul 11', () => {
+    expect(mod11Digit('123456789012')).toBeTypeOf('number');
+    const ok = '123456789012' + mod11Digit('123456789012');
+    expect(checkReference('SI12 ' + ok).error).toBeUndefined();
+    expect(checkReference('SI12' + ok.slice(0, -1) + ((Number(ok.at(-1)) + 1) % 10)).error).toMatch(/modulu 11/);
+    expect(checkReference('SI121234567890120').error).toBeUndefined(); // objavljen primer
+    expect(checkReference('SI12' + ok + '1').error).toBeDefined();
+  });
+  it('SI00: oblika', () => {
+    expect(checkReference('SI00 12-34-56').error).toBeUndefined();
+    for (const bad of ['SI00', 'SI00-1', 'SI001--2', 'SI001-2-3-4', 'SI00ABC', 'SI001234567890123', 'SI00123456789012-123456789', '123'])
+      expect(checkReference(bad).error, bad).toBeDefined();
+  });
+  it('SI99, RF in nepreverjeni modeli', () => {
+    expect(checkReference('SI99').error).toBeUndefined();
+    expect(checkReference('RF18539007547034').error).toBeUndefined();
+    expect(checkReference('RF19539007547034').error).toBeDefined();
+    expect(checkReference('SI05 19-1235').unverified).toBe(true);
+    expect(itemIssues(item({ reference: 'SI05191235' })).some((i) => i.level === 'error')).toBe(true);
+    expect(itemIssues(item({ reference: 'SI05191235', referenceConfirmed: true })).some((i) => i.level === 'error')).toBe(false);
+  });
+});
+
+describe('znesek', () => {
+  it('slovenski zapis', () => {
+    expect(parseAmount('1.234,56').cents).toBe(123456);
+    expect(parseAmount('12,5 €').cents).toBe(1250);
+    expect(parseAmount('99.90').cents).toBe(9990);
+    expect(parseAmount('1.234').cents).toBe(123400);
+    expect(formatCents(123456789)).toBe('1.234.567,89');
+    expect(formatCents(5)).toBe('0,05');
+  });
+  it('zavrne 0, negativne, 3 decimalke in smeti', () => {
+    for (const bad of ['0', '0,00', '-5', '1,234', '1,2,3', 'abc', '', '12.34,5']) expect(parseAmount(bad).error, bad).toBeDefined();
+  });
+});
+
+describe('UPN QR', () => {
+  it('zapis po standardu: vrstni red, LF, kontrolna vsota', () => {
+    const { text } = upnPayload(upnFields(item(), payer));
+    const lines = text.split('\n');
+    expect(lines).toHaveLength(21);
+    expect(lines[20]).toBe('');
+    expect(lines[0]).toBe('UPNQR');
+    expect(lines.slice(1, 5)).toEqual(['', '', '', '']);
+    expect(lines[8]).toBe('00000123456');
+    expect(lines[11]).toBe('OTHR');
+    expect(lines[15]).toBe('SI00123-456');
+    expect(Number(lines[19])).toBe(lines.slice(0, 19).join('\n').length + 1);
+    expect(lines[19]).toHaveLength(3);
+  });
+  it('dekodirana koda: verzija 15, M, ECI 4, ISO 8859-2, enaki podatki', async () => {
+    const it1 = item({ name: 'Čšžćđ ČŠŽĆĐ lizing', purpose: 'Obrok št. 12 - žig' });
+    const code = await createCode(it1, payer);
+    expect(code.matrix.size).toBe(77);
+    const [read] = await readBarcodes(rasterize(code.matrix, 4), { formats: ['QRCode'] });
+    expect(read.ecLevel).toBe('M');
+    expect(read.version).toBe('15');
+    expect(read.hasECI).toBe(true);
+    const fields = decodeLatin2(read.bytes).split('\n');
+    expect(fields[5]).toBe(payer.name);
+    expect(fields[12]).toBe(it1.purpose);
+    expect(fields[16]).toBe(it1.name);
+    expect(fields[14]).toBe(it1.iban);
+  });
+  it('najdaljša dovoljena polja še gredo v kodo', async () => {
+    const long = (n: number) => 'Ž'.repeat(n);
+    const p = { name: long(33), street: long(33), city: long(33), iban: iban('020100012345678') };
+    const code = await createCode(item({ name: long(33), street: long(33), city: long(33), purpose: long(42), reference: 'SI00123456789012-12345678' }), p);
+    expect(code.fields[16]).toBe(long(33));
+  });
+  it('ob napaki ne ustvari kode', async () => {
+    await expect(createCode(item({ name: 'A'.repeat(34) }), payer)).rejects.toThrow(/krajšo/);
+    await expect(createCode(item({ amount: '0' }), payer)).rejects.toThrow(/večji od 0/);
+    await expect(createCode(item({ name: 'Cena € d.o.o.' }), payer)).rejects.toThrow(/nedovoljeni/);
+    await expect(createCode(item({ street: '' }), payer)).rejects.toThrow(/Ulica/);
+    await expect(createCode(item(), { ...payer, name: '' })).rejects.toThrow(/plačnika/);
+  });
+  it('opozori na podvojene postavke', () => {
+    const a = item();
+    const b = item({ reference: 'SI00123-456', amount: '1234,56' });
+    const c = item({ amount: '1' });
+    const issues = allIssues([a, b, c], payer);
+    const dup = (x: Item) => issues.get(x.id)!.some((i) => i.text.startsWith('Podvojena'));
+    expect([dup(a), dup(b), dup(c)]).toEqual([true, true, false]);
+  });
+});
+
+describe('imenik', () => {
+  it('dopolni po IBAN in opozori na spremenjen IBAN', () => {
+    const dir = updateDirectory([], [item({ name: 'Kratko ime' })]);
+    const filled = applyDirectory(item({ name: 'Zelo dolgo uradno ime prejemnika d.o.o. Ljubljana', street: '', city: '' }), dir);
+    expect(filled).toMatchObject({ name: 'Kratko ime', street: 'Miklošičeva 19', city: '1000 Ljubljana' });
+    expect(filled.doubts.name).toMatch(/uradno/);
+    const other = applyDirectory(item({ name: 'Kratko ime', iban: iban('030000000000001'), street: '' }), dir);
+    expect(other.doubts.iban).toMatch(/razlikuje/);
+    expect(other.street).toBe('');
+  });
+});
+
+/** Besede iz »ročno postavljene« tabele: [x, y, besedilo]. */
+function words(cells: [number, number, string][]): Word[] {
+  return cells.flatMap(([x, y, text]) => {
+    let at = x;
+    return text.split(' ').map((t) => {
+      const w = { text: t, x0: at, x1: at + t.length * 6, y0: y, y1: y + 10, conf: 100 };
+      at = w.x1 + 4;
+      return w;
+    });
+  });
+}
+
+describe('razčlenjevanje seznama', () => {
+  const header: [number, number, string][] = [[0, 0, 'Zap. št.'], [50, 0, 'Naziv prejemnika'], [220, 0, 'Račun prejemnika'], [380, 0, 'Sklic prejemnika'], [520, 0, 'Znesek obveznosti (EUR)']];
+  it('združi prelomljene sklice in nazive', () => {
+    const r = parseWords(words([
+      ...header,
+      [0, 30, '1.'], [50, 30, 'Zavarovalnica Primer'], [220, 30, 'SI56 0201 0001 2345 678'], [380, 30, 'SI12 123456'], [540, 30, '45,90'],
+      [50, 42, 'd.d.'], [380, 42, '7890120'],
+      [0, 70, '2.'], [50, 70, 'Lizing hiša'], [220, 70, 'SI56 6100 0000 1234 567'], [380, 70, 'SI00 2026-'], [540, 70, '1.250,00'],
+      [380, 82, '000123'],
+      [400, 120, 'Skupaj'], [530, 120, '1.295,90'],
+    ]));
+    expect(r.total).toBe('1.295,90');
+    expect(r.rows).toHaveLength(2);
+    expect(r.rows[0]).toMatchObject({ no: '1', name: 'Zavarovalnica Primer d.d.', iban: 'SI56 0201 0001 2345 678', reference: 'SI121234567890120', amount: '45,90' });
+    expect(r.rows[1]).toMatchObject({ no: '2', name: 'Lizing hiša', reference: 'SI002026-000123', amount: '1.250,00' });
+  });
+  it('prepozna IBAN tudi brez predpone SI56', () => {
+    const r = parseWords(words([...header, [0, 30, '1.'], [50, 30, 'Nekdo'], [220, 30, 'SI27 0201 0001 2345 678'], [380, 30, 'SI00 1'], [540, 30, '10,00']]));
+    expect(r.rows[0]).toMatchObject({ iban: 'SI27 0201 0001 2345 678', reference: 'SI001' });
+  });
+  it('odstrani smet ob zap. št.', () => {
+    const r = parseWords(words([...header, [0, 30, "' 2. Nekdo"], [220, 30, 'SI56 0201 0001 2345 678'], [380, 30, 'SI00 1'], [540, 30, '10,00']]));
+    expect(r.rows[0]).toMatchObject({ no: '2', name: 'Nekdo' });
+  });
+  it('vrstice z neberljivim IBAN ne izpusti', () => {
+    const r = parseWords(words([...header, [0, 30, '1.'], [50, 30, 'Nekdo'], [220, 30, '???'], [380, 30, 'SI00 1'], [540, 30, '10,00']]));
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0].iban).toBe('');
+  });
+  it('navpično sredinjena celica: del sklica nad vrstico', () => {
+    const r = parseWords(words([
+      ...header,
+      [380, 30, 'SI00 11112222-'],
+      [0, 36, '1.'], [50, 36, 'Nekdo'], [220, 36, 'SI56 0201 0001 2345 678'], [540, 36, '10,00'],
+      [380, 42, '3333'],
+    ]));
+    expect(r.rows[0].reference).toBe('SI0011112222-3333');
+  });
+});
+
+describe('priprava posnetka', () => {
+  const [w, h] = [600, 300];
+  const picture = (deg: number) => {
+    const gray = new Uint8ClampedArray(w * h).fill(220);
+    const t = Math.tan((deg * Math.PI) / 180);
+    for (let row = 40; row < 260; row += 40)
+      for (let x = 20; x < 580; x++) if (x % 9 < 6) for (let d = 0; d < 8; d++) gray[(row + d + Math.round((x - 300) * t)) * w + x] = 40;
+    return gray;
+  };
+  it('izmeri nagib', () => {
+    for (const deg of [-3, 0, 1.5]) expect(skewAngle(binarize(picture(deg), w, h), w, h)).toBeCloseTo(deg, 0);
+  });
+  it('odstrani dolgo črto, kratke pusti', () => {
+    const ink = new Uint8Array(w * h);
+    ink.fill(1, 100 * w, 101 * w);
+    ink.fill(1, 200 * w + 10, 200 * w + 30);
+    const out = removeRules(ink, w, h);
+    expect(out[100 * w + 300]).toBe(0);
+    expect(out[200 * w + 20]).toBe(1);
+  });
+});
