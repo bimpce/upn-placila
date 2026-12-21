@@ -29,6 +29,8 @@ label { font-size: .8rem; color: #47524a; display: block; min-width: 0; }
 input:not([type=checkbox]) { display: block; width: 100%; font: inherit; font-size: 1rem; padding: 7px 8px; margin-top: 2px; border: 1px solid #b9bfba; border-radius: 6px; color: #17201a; }
 input.invalid { border-color: var(--red); background: #fdecea; }
 input.doubt { border-color: #c98a00; background: #fff6de; }
+.found { display: grid; gap: 4px; margin-top: 8px; font-size: .85rem; }
+.found button { text-align: left; font-size: .85rem; }
 .check { margin-top: 8px; font-size: .9rem; }
 .issues { list-style: none; margin: 6px 0 0; padding: 0; font-size: .85rem; }
 .issues .error { color: var(--red); }

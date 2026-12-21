@@ -32,17 +32,13 @@ export function DirectoryView({ directory, setDirectory }: { directory: Recipien
                 onChange={(e) => set(i, { iban: compact(e.target.value) })}
               />
             </label>
-            <label>
-              Privzeti namen
-              <input value={r.purpose} onChange={(e) => set(i, { purpose: e.target.value })} />
-            </label>
           </div>
           <button className="link" onClick={() => confirm(`Izbrišem »${r.name}«?`) && setDirectory(directory.filter((_, n) => n !== i))}>
             Izbriši
           </button>
         </fieldset>
       ))}
-      <button onClick={() => setDirectory([...directory, { iban: '', name: '', street: '', city: '', purpose: '', purposeCode: 'OTHR' }])}>Dodaj prejemnika</button>
+      <button onClick={() => setDirectory([...directory, { iban: '', name: '', street: '', city: '', purposeCode: 'OTHR' }])}>Dodaj prejemnika</button>
     </section>
   );
 }

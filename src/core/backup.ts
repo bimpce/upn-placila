@@ -24,15 +24,17 @@ export function parseBackup(json: string): Backup {
     settings: {
       payer: { name: str(p.name), street: str(p.street), city: str(p.city), iban: str(p.iban) },
       defaultPurposeCode: str(s.defaultPurposeCode) || d.defaultPurposeCode,
-      defaultPurpose: str(s.defaultPurpose) || d.defaultPurpose,
+      onlineLookup: false, // soglasje velja samo na napravi, kjer je bilo dano
     },
     directory: list(data.directory).map((r) => ({
-      iban: str(r.iban), name: str(r.name), street: str(r.street), city: str(r.city), purpose: str(r.purpose), purposeCode: str(r.purposeCode),
+      iban: str(r.iban), name: str(r.name), street: str(r.street), city: str(r.city), purposeCode: str(r.purposeCode),
     })),
     items: list(data.items).map((i) => ({
       id: str(i.id) || crypto.randomUUID(),
       no: str(i.no), name: str(i.name), street: str(i.street), city: str(i.city), iban: str(i.iban),
       reference: str(i.reference), amount: str(i.amount), purposeCode: str(i.purposeCode), purpose: str(i.purpose),
+      purposeManual: i.purposeManual === true,
+      fullName: str(i.fullName) || undefined,
       doubts: {},
       referenceConfirmed: i.referenceConfirmed === true,
     })),

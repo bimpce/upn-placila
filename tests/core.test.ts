@@ -10,6 +10,8 @@ import { allIssues, itemIssues } from '../src/core/validate';
 import { applyDirectory, newItem, updateDirectory } from '../src/core/directory';
 import { parseWords, type Word } from '../src/core/parser';
 import { binarize, removeRules, skewAngle } from '../src/core/image';
+import { composePurpose, shorten, withPurpose, withShortName } from '../src/core/compose';
+import { bareName, fromGleif, fromNominatim, preferExact, sameEntity } from '../src/core/lookup';
 import { decodeLatin2 } from '../src/core/latin2';
 import { emptySettings, type Item, type Payer } from '../src/core/types';
 
@@ -22,15 +24,16 @@ beforeAll(async () => {
 export const iban = (bban: string) => `SI${String(98 - mod97(bban + 'SI00')).padStart(2, '0')}${bban}`;
 const payer: Payer = { name: 'Janez Čebelič', street: 'Šolska ulica 5', city: '2000 Maribor', iban: '' };
 const item = (p: Partial<Item> = {}) =>
-  newItem(emptySettings(), {
+  withPurpose(newItem(emptySettings(), {
     name: 'Zavarovalnica Žužek d.d.',
     street: 'Miklošičeva 19',
     city: '1000 Ljubljana',
     iban: iban('020100012345678'),
     reference: 'SI00 123-456',
     amount: '1.234,56',
+    purposeManual: p.purpose !== undefined,
     ...p,
-  });
+  }));
 
 describe('IBAN', () => {
   it('sprejme veljavnega, tudi s presledki', () => {
@@ -217,5 +220,55 @@ describe('priprava posnetka', () => {
     const out = removeRules(ink, w, h);
     expect(out[100 * w + 300]).toBe(0);
     expect(out[200 * w + 20]).toBe(1);
+  });
+});
+
+describe('naziv in namen', () => {
+  const long = 'Zavarovalnica Vzajemna pomoč delniška družba d.d.';
+  it('skrajša na 33 znakov in to označi', () => {
+    const short = withShortName(item({ name: long }));
+    expect([...short.name].length).toBeLessThanOrEqual(33);
+    expect(short.name).toBe('Zavarovalnica Vzajemna pomoč');
+    expect(short.fullName).toBe(long);
+    expect(short.doubts.name).toContain(long);
+    expect(shorten('A'.repeat(40), 33)).toHaveLength(33);
+  });
+  it('namen: naziv in sklic brez SI, največ 42, sklic cel', () => {
+    expect(composePurpose('Lizing d.o.o.', 'SI00 2026-123')).toBe('Lizing d.o.o. 2026-123');
+    expect(composePurpose('Komunala', 'SI121234567890120')).toBe('Komunala 1234567890120');
+    expect(composePurpose('Komunala', 'SI99')).toBe('Komunala');
+    const p = composePurpose(long, 'SI00123456789012-12345678');
+    expect([...p].length).toBeLessThanOrEqual(42);
+    expect(p.endsWith(' 123456789012-12345678')).toBe(true);
+  });
+  it('ročno vpisan namen ostane', () => {
+    expect(withPurpose(item({ purpose: 'Moj namen', purposeManual: true })).purpose).toBe('Moj namen');
+    expect(withPurpose(item()).purpose).toBe('Zavarovalnica Žužek d.d. 123-456');
+  });
+});
+
+describe('iskanje naslova', () => {
+  it('ujemanje naziva', () => {
+    expect(bareName('Primer d.o.o.')).toBe('Primer');
+    expect(sameEntity('Primer Zavarovalnica d.d.', 'ZAVAROVALNICA PRIMER, d.d.')).toBe(true);
+    expect(sameEntity('Primer d.d.', 'Drugi d.d.')).toBe(false);
+  });
+  it('natančno ujemanje ima prednost', () => {
+    const a = (name: string) => ({ name, street: name, city: 'x', source: 'GLEIF' as const });
+    const hits = [a('PRIMER, d.d.'), a('Primer Zdravstvena zavarovalnica d.d.')];
+    expect(preferExact(hits, 'Primer d.d.')).toEqual([hits[0]]);
+    expect(preferExact(hits, 'Prim')).toEqual(hits);
+  });
+  it('odstrani vodilne ničle hišne številke', () => {
+    const data = [{ attributes: { entity: { legalName: { name: 'Primer d.d.' }, legalAddress: { country: 'SI', addressLines: ['Testna cesta 019'], postalCode: '1000', city: 'Ljubljana' } } } }];
+    expect(fromGleif({ data }, 'Primer')[0].street).toBe('Testna cesta 19');
+  });
+  it('prebere odgovora in zavrže neujemajoče ali nepopolne', () => {
+    const record = (name: string) => ({ attributes: { entity: { legalName: { name }, legalAddress: { country: 'SI', addressLines: ['Testna cesta 1'], postalCode: '1000', city: 'Ljubljana' } } } });
+    expect(fromGleif({ data: [record('Primer d.d.'), record('Nekaj drugega d.d.')] }, 'Primer')).toEqual([
+      { name: 'Primer d.d.', street: 'Testna cesta 1', city: '1000 Ljubljana', source: 'GLEIF' },
+    ]);
+    const place = (house_number?: string) => ({ name: 'Primer', address: { road: 'Testna cesta', house_number, postcode: '2000', city: 'Maribor' } });
+    expect(fromNominatim([place(), place('7')], 'Primer d.o.o.')).toEqual([{ name: 'Primer', street: 'Testna cesta 7', city: '2000 Maribor', source: 'OpenStreetMap' }]);
   });
 });

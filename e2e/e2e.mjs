@@ -19,7 +19,7 @@ const browser = await pw.chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, acceptDownloads: true });
 const page = await context.newPage();
 const external = [], errors = [];
-context.on('request', (r) => { const u = r.url(); if (!u.startsWith(BASE) && !/^(blob|data):/.test(u)) external.push(u); });
+context.on('request', (r) => { const u = r.url(); if (!/gleif|nominatim/.test(u) && !u.startsWith(BASE) && !/^(blob|data):/.test(u)) external.push(u); });
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('dialog', (d) => d.accept());
@@ -51,13 +51,32 @@ await page.getByLabel('Ime in priimek').fill('Janez Čebelič');
 await page.getByLabel('Ulica in št.').fill('Šolska ulica 5');
 await page.getByLabel('Pošta in kraj').fill('2000 Maribor');
 
+// Iskanje naslovov: strežnika sta nadomeščena, zato preizkus ne pošilja ničesar na splet.
+let lookups = 0;
+await context.route(/api\.gleif\.org|nominatim\.openstreetmap\.org/, (route) => {
+  lookups++;
+  const url = new URL(route.request().url());
+  const q = url.searchParams.get('filter[entity.legalName]');
+  const body = q
+    ? { data: q.startsWith('Komunala') ? [{ attributes: { entity: { legalName: { name: 'Komunala Žužemberk' }, legalAddress: { country: 'SI', addressLines: ['Iskana ulica 9'], postalCode: '8360', city: 'Žužemberk' } } } }] : [] }
+    : [];
+  return route.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+});
+
 const imageWrong = await importAndCheck('seznam.png');
 await page.screenshot({ path: `${OUT}/preverjanje-slika.png` });
 assert.equal(await importAndCheck('seznam.pdf'), 0, 'besedilni PDF mora biti prebran brez napak');
 assert.ok(await page.getByText('Vsota se ujema').isVisible());
 
+assert.equal((await values('Namen plačila'))[0], 'Zavarovalnica Primer d.d. 1234567890120');
+assert.equal(lookups, 0, 'brez soglasja ni zahtevkov');
+await page.getByRole('button', { name: 'Poišči manjkajoče naslove na spletu' }).click();
+await page.getByText(/Brez zadetka: 3/).waitFor();
+assert.equal((await values('Ulica prejemnika'))[2], 'Iskana ulica 9');
+console.log('Iskanje naslovov: vpisan najden naslov, ostali prazni');
+
 // Brez naslova ni kode
-assert.ok(await page.getByRole('button', { name: /Potrdi in ustvari kode \(0\)/ }).isDisabled());
+assert.ok(await page.getByRole('button', { name: /Potrdi in ustvari kode \(1\)/ }).isVisible());
 for (let i = 0; i < rows.length; i++) {
   await page.getByLabel('Ulica prejemnika').nth(i).fill(`Testna ulica ${i + 1}`);
   await page.getByLabel('Kraj prejemnika').nth(i).fill('1000 Ljubljana');

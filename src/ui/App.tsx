@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { emptySettings, type Item, type Recipient, type Settings } from '../core/types';
 import { allIssues, payerErrors } from '../core/validate';
 import { createCode, type UpnCode } from '../core/qr';
+import { withPurpose } from '../core/compose';
 import { updateDirectory } from '../core/directory';
 import { load, save, type Batch } from '../storage';
 import { ImportView } from './ImportView';
@@ -32,9 +33,14 @@ export function App() {
   useEffect(() => {
     Promise.all([load('settings'), load('directory'), load('batch')])
       .then(([s, d, b]) => {
-        if (s) setSettings(s);
+        if (s) setSettings({ ...emptySettings(), ...s });
         if (d) setDirectory(d);
-        if (b) setBatch(b);
+        // Starejši shranjeni seznami: namen, ki ga je vpisal uporabnik, ostane.
+        if (b)
+          setBatch({
+            ...b,
+            items: b.items.map((it) => withPurpose({ ...it, purposeManual: it.purposeManual ?? !['', 'Plačilo obveznosti'].includes(it.purpose) })),
+          });
         // Šele po uspešnem branju se sme shranjevati, sicer bi prazno stanje prepisalo podatke.
         setReady(true);
       })
@@ -90,7 +96,7 @@ export function App() {
     setBatch((b) => {
       const paid = { ...b.paid };
       if (changed) delete paid[changed];
-      return { ...b, items, paid, confirmed: false };
+      return { ...b, items: items.map(withPurpose), paid, confirmed: false };
     });
 
   if (!ready) return <p className="pad">{storageError || 'Nalagam …'}</p>;
@@ -117,7 +123,7 @@ export function App() {
         )}
         {tab === 'uvoz' && <ImportView settings={settings} directory={directory} batch={batch} setBatch={setBatch} go={go} />}
         {tab === 'preveri' && (
-          <ReviewView settings={settings} directory={directory} batch={batch} issues={issues} setItems={setItems} confirm={confirm} payerMissing={payerMissing} />
+          <ReviewView settings={settings} setSettings={setSettings} directory={directory} batch={batch} issues={issues} setItems={setItems} confirm={confirm} payerMissing={payerMissing} />
         )}
         {tab === 'kode' && <CodesView batch={batch} codes={codes} codeErrors={codeErrors} busy={busy} go={go} />}
         {tab === 'placaj' && <PayView batch={batch} codes={codes} busy={busy} setBatch={setBatch} go={go} />}
@@ -133,7 +139,7 @@ export function App() {
           />
         )}
       </main>
-      <footer>Podatki ostanejo na tej napravi. Aplikacija ne izvaja plačil; vsakega potrdite v svoji banki.</footer>
+      <footer>Podatki ostanejo na tej napravi (razen naziva, če iščete naslov na spletu). Aplikacija ne izvaja plačil; vsakega potrdite v svoji banki.</footer>
     </>
   );
 }

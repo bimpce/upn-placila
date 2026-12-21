@@ -1,7 +1,8 @@
 # UPN plačila
 
 Spletna aplikacija (PWA), ki iz seznama plačilnih obveznosti (slika, PDF ali ročni vnos) pripravi
-UPN QR kode, Excelovo tabelo in PDF. Vse teče v brskalniku; podatki ostanejo na napravi.
+UPN QR kode, Excelovo tabelo in PDF. Vse teče v brskalniku; podatki ostanejo na napravi,
+razen naziva prejemnika, če dovolite iskanje naslova na spletu.
 Aplikacija ne izvaja plačil.
 
 ## Zagon
@@ -37,7 +38,9 @@ je skupna vsem stranem na naslovu `bimpce.github.io`, zato tam ne objavljajte tu
 
 1. **Nastavitve:** enkrat vnesite ime, ulico in kraj plačnika.
 2. **Uvoz:** naložite sliko ali PDF, ali vnesite ročno.
-3. **Preverjanje:** primerjajte z izvirnikom, dopolnite naslove, potrdite.
+3. **Preverjanje:** primerjajte z izvirnikom, dopolnite naslove, potrdite. Naziv, daljši od 33 znakov,
+   se skrajša in označi. Namen plačila se sestavi iz naziva in sklica (brez »SIxx«), največ 42 znakov.
+   Manjkajoče naslove lahko na vašo zahtevo poišče na spletu (GLEIF, OpenStreetMap); pošlje se samo naziv.
 4. **Kode in izvoz:** Excel, PDF (3 kode na stran).
 5. **Plačevanje:** ena koda naenkrat in oznaka »plačano«.
 

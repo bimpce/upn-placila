@@ -79,11 +79,13 @@ export function SettingsView({ settings, setSettings, directory, setDirectory, b
           Koda namena
           <input maxLength={4} value={settings.defaultPurposeCode} onChange={(e) => setSettings({ ...settings, defaultPurposeCode: e.target.value.toUpperCase() })} />
         </label>
-        <label>
-          Namen plačila
-          <input maxLength={42} value={settings.defaultPurpose} onChange={(e) => setSettings({ ...settings, defaultPurpose: e.target.value })} />
-        </label>
       </div>
+      <p>Namen plačila se sestavi samodejno iz naziva prejemnika in sklica.</p>
+      <h2>Iskanje naslovov na spletu</h2>
+      <label className="check">
+        <input type="checkbox" checked={settings.onlineLookup} onChange={(e) => setSettings({ ...settings, onlineLookup: e.target.checked })} />
+        Dovolim, da se naziv prejemnika pošlje na api.gleif.org in nominatim.openstreetmap.org. Drugi podatki se ne pošljejo.
+      </label>
       <h2>Varnostna kopija in prenos na drugo napravo</h2>
       <p>Datoteka vsebuje vaše podatke v berljivi obliki. Shranite jo na varno mesto.</p>
       <div className="actions">

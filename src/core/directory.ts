@@ -26,7 +26,6 @@ export function applyDirectory(item: Item, directory: Recipient[]): Item {
     name,
     street: item.street || hit.street,
     city: item.city || hit.city,
-    purpose: hit.purpose || item.purpose,
     purposeCode: hit.purposeCode || item.purposeCode,
     doubts,
   };
@@ -42,7 +41,6 @@ export function updateDirectory(directory: Recipient[], items: Item[]): Recipien
       name: it.name.trim(),
       street: it.street.trim(),
       city: it.city.trim(),
-      purpose: it.purpose.trim(),
       purposeCode: it.purposeCode.trim(),
     });
   }
@@ -60,7 +58,7 @@ export function newItem(settings: Settings, partial: Partial<Item> = {}): Item {
     reference: '',
     amount: '',
     purposeCode: settings.defaultPurposeCode,
-    purpose: settings.defaultPurpose,
+    purpose: '',
     doubts: {},
     referenceConfirmed: false,
     ...partial,

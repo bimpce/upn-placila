@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { withPurpose, withShortName } from '../core/compose';
 import { applyDirectory, newItem } from '../core/directory';
 import { tidyText } from '../core/latin2';
 import type { FieldKey, Item, Recipient, Settings } from '../core/types';
@@ -30,7 +31,7 @@ function toItems(data: Imported, settings: Settings, directory: Recipient[]): It
         doubts,
         box: { page, y0: row.y0, y1: row.y1 },
       });
-      return applyDirectory(item, directory);
+      return withPurpose(withShortName(applyDirectory(item, directory)));
     }),
   );
 }

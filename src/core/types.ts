@@ -8,7 +8,8 @@ export interface Payer {
 export interface Settings {
   payer: Payer;
   defaultPurposeCode: string;
-  defaultPurpose: string;
+  /** Soglasje za iskanje naslovov na spletu. */
+  onlineLookup: boolean;
 }
 
 export interface Recipient {
@@ -16,7 +17,6 @@ export interface Recipient {
   name: string;
   street: string;
   city: string;
-  purpose: string;
   purposeCode: string;
 }
 
@@ -33,6 +33,10 @@ export interface Item {
   amount: string;
   purposeCode: string;
   purpose: string;
+  /** Uporabnik je namen vpisal sam; sicer se sestavi iz naziva in sklica. */
+  purposeManual?: boolean;
+  /** Celoten naziv, če je bil skrajšan. */
+  fullName?: string;
   /** Polja, ki jih je prepoznavanje prebralo z nizko zanesljivostjo ali jih je treba preveriti. */
   doubts: Partial<Record<FieldKey, string>>;
   /** Uporabnik potrdil sklic modela, ki ga ne preverjamo. */
@@ -44,5 +48,5 @@ export interface Item {
 export const emptySettings = (): Settings => ({
   payer: { name: '', street: '', city: '', iban: '' },
   defaultPurposeCode: 'OTHR',
-  defaultPurpose: 'Plačilo obveznosti',
+  onlineLookup: false,
 });
