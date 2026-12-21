@@ -110,6 +110,21 @@ const startsIban = (words: Word[], i: number) => {
 };
 const startsReference = (w: Word) => /^(SI(?!56)(\d{2}|$)|RF(\d{2}|$))/i.test(fixPrefix(w.text));
 
+/**
+ * Sklic, ki ga po predponi ni bilo mogoče prepoznati: vse, kar stoji med IBAN in zneskom.
+ * Besedila se ne zavrže. Popravi se le, če nastane pravilna oblika; sicer ostane, kot je prebrano,
+ * in ga preverjanje označi kot napako.
+ */
+function leftoverReference(words: Word[], left: number, right: number): Span | undefined {
+  const used = words.filter((w) => w.x0 >= left && w.x1 <= right && !/^(€|EUR)$/i.test(w.text) && /[\p{L}\p{N}]/u.test(w.text));
+  const raw = used.map((w) => w.text).join('').replace(/^[|[\](){}:;.,'"]+|[|[\](){}:;.,'"]+$/g, '');
+  if (raw.replace(/\D/g, '').length < 3) return undefined;
+  const digits = (s: string) => [...s].map((c) => LOOKALIKE[c] ?? c).join('');
+  const m = /^[S5$][I1l|!L](.{2})(.*)$/.exec(raw.replace(/[–—]/g, '-'));
+  const fixed = m ? `SI${digits(m[1])}${digits(m[2])}` : '';
+  return { text: /^SI\d{2}[\d-]+$/.test(fixed) ? fixed : raw, used, conf: 0, x0: used[0].x0, x1: used.at(-1)!.x1 };
+}
+
 interface Extracted {
   no?: string;
   iban?: Span;
@@ -158,6 +173,9 @@ function extract(line: Line): Extracted {
       return near && (isDigitsToken(next.text) || (sofar.startsWith('RF') && /^[A-Z0-9]+$/.test(next.text)));
     });
     remove(out.reference.used);
+  } else if (out.iban) {
+    out.reference = leftoverReference(words, out.iban.x1, out.amount?.x0 ?? Infinity);
+    if (out.reference) remove(out.reference.used);
   }
   // Zap. št.; pred njo je lahko smet od robov tabele (en ali dva znaka brez številk).
   const at = words.findIndex((w, i) => i < 3 && /^\d{1,3}[.,)|-]*$/.test(w.text) && words.slice(0, i).every((p) => p.text.length <= 2 && !/\d/.test(p.text)));
@@ -228,6 +246,7 @@ export function parseWords(words: Word[]): ParseResult {
       let rest = [...line.words];
       // Nadaljevanje sklica: številke v stolpcu sklica (ali predpona, ki je v glavni vrstici ni bilo).
       const extracted = extract(line);
+      if (!extracted.reference && main.iban) extracted.reference = leftoverReference(rest, main.iban.x1, main.amount?.x0 ?? Infinity);
       if (!reference && extracted.reference) {
         refSpan = extracted.reference;
         reference = extracted.reference.text;

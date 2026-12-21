@@ -195,6 +195,21 @@ describe('razčlenjevanje seznama', () => {
       expect(r.rows[0].conf.iban).toBe(0);
     }
   });
+  it('sklica, ki ga ne prepozna po predponi, ne zavrže', () => {
+    const row = (ref: string, y = 30): Word[] =>
+      words([...header, [0, 30, '6.'], [50, 30, 'Lizing'], [220, 30, 'SI56 0201 0001 2345 678'], [380, y, ref], [540, 30, '30,17']]);
+    const read = (ref: string, y?: number) => parseWords(row(ref, y)).rows[0];
+    // Črke namesto številk v predponi in modelu.
+    expect(read('SII2 1234567890120').reference).toBe('SI121234567890120');
+    expect(read('SIOO 2026-15').reference).toBe('SI002026-15');
+    expect(read('S|I2 1234567890120').conf.reference).toBe(0);
+    // Brez predpone: ostane, kot je prebrano, preverjanje pa ga označi.
+    expect(read('776-2026/15').reference).toBe('776-2026/15');
+    expect(checkReference('776-2026/15').error).toBeDefined();
+    // Na svoji vrstici pod postavko.
+    expect(read('SII2 1234567890120', 43).reference).toBe('SI121234567890120');
+    expect(read('SII2 1234567890120', 43).name).toBe('Lizing');
+  });
   it('vrstice z neberljivim IBAN ne izpusti', () => {
     const r = parseWords(words([...header, [0, 30, '1.'], [50, 30, 'Nekdo'], [220, 30, '???'], [380, 30, 'SI00 1'], [540, 30, '10,00']]));
     expect(r.rows).toHaveLength(1);
