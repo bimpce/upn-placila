@@ -11,6 +11,9 @@ export interface Address {
 }
 
 const LEGAL_FORM = /[\s,]+(d\.\s?d\.|d\.\s?o\.\s?o\.|s\.\s?p\.|d\.\s?n\.\s?o\.|k\.\s?d\.)(?=$|[\s,])/gi;
+/** Za iskanje: samo del pred pravno obliko (»X D.D-NALOŽBENO« → »X«). */
+export const queryName = (name: string) => bareName(name.split(/[\s,]+d\.\s?(?:d|o\.\s?o|n\.\s?o)(?![\p{L}])/iu)[0]);
+
 export const bareName = (name: string) => name.replace(LEGAL_FORM, ' ').replace(/\s+/g, ' ').trim();
 
 const words = (s: string) => bareName(s).toLocaleLowerCase('sl').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
@@ -18,14 +21,14 @@ const words = (s: string) => bareName(s).toLocaleLowerCase('sl').split(/[^\p{L}\
 /** Zadetek mora vsebovati vse besede iskanega naziva (ali začetke, če je naziv odrezan). */
 export function sameEntity(query: string, found: string): boolean {
   const have = words(found);
-  const want = words(query);
+  const want = words(queryName(query));
   return want.length > 0 && want.every((w) => have.some((h) => h.startsWith(w)));
 }
 
 /** Če se natanko en zadetek po nazivu popolnoma ujema, ostali niso zanimivi. */
 export function preferExact(hits: Address[], query: string): Address[] {
   const key = (s: string) => words(s).sort().join(' ');
-  const exact = hits.filter((h) => key(h.name) === key(query));
+  const exact = hits.filter((h) => key(h.name) === key(queryName(query)));
   return exact.length === 1 ? exact : hits;
 }
 
@@ -66,7 +69,7 @@ let lastOsm = 0;
 
 /** Najprej register pravnih oseb (sedež), sicer OpenStreetMap (največ ena zahteva na sekundo). */
 export async function findAddress(name: string): Promise<Address[]> {
-  const bare = bareName(name);
+  const bare = queryName(name);
   if (!bare) return [];
   const gleif = new URLSearchParams({ 'filter[entity.legalName]': bare, 'filter[entity.legalAddress.country]': 'SI', 'page[size]': '10' });
   let failure: unknown;

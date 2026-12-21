@@ -11,7 +11,7 @@ import { applyDirectory, newItem, updateDirectory } from '../src/core/directory'
 import { parseWords, type Word } from '../src/core/parser';
 import { binarize, removeRules, skewAngle } from '../src/core/image';
 import { composePurpose, shorten, withPurpose, withShortName } from '../src/core/compose';
-import { bareName, fromGleif, fromNominatim, preferExact, sameEntity } from '../src/core/lookup';
+import { bareName, fromGleif, fromNominatim, preferExact, queryName, sameEntity } from '../src/core/lookup';
 import { decodeLatin2 } from '../src/core/latin2';
 import { emptySettings, type Item, type Payer } from '../src/core/types';
 
@@ -252,6 +252,14 @@ describe('iskanje naslova', () => {
     expect(bareName('Primer d.o.o.')).toBe('Primer');
     expect(sameEntity('Primer Zavarovalnica d.d.', 'ZAVAROVALNICA PRIMER, d.d.')).toBe(true);
     expect(sameEntity('Primer d.d.', 'Drugi d.d.')).toBe(false);
+  });
+  it('naziv s pripisom za pravno obliko', () => {
+    const full = 'ZAVAROVALNICA TRIGLAV D.D-NALOZBENO';
+    expect(queryName(full)).toBe('ZAVAROVALNICA TRIGLAV');
+    expect(sameEntity(full, 'ZAVAROVALNICA TRIGLAV, d.d.')).toBe(true);
+    const short = withShortName(item({ name: full, reference: 'SI00123456-7654321' }));
+    expect(short.name).toBe('ZAVAROVALNICA TRIGLAV D.D');
+    expect(withPurpose({ ...short, purposeManual: false }).purpose).toBe('ZAVAROVALNICA TRIGLAV D.D 123456-7654321');
   });
   it('natančno ujemanje ima prednost', () => {
     const a = (name: string) => ({ name, street: name, city: 'x', source: 'GLEIF' as const });

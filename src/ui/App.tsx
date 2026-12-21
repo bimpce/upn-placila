@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { emptySettings, type Item, type Recipient, type Settings } from '../core/types';
 import { allIssues, payerErrors } from '../core/validate';
 import { createCode, type UpnCode } from '../core/qr';
-import { withPurpose } from '../core/compose';
+import { withPurpose, withShortName } from '../core/compose';
 import { updateDirectory } from '../core/directory';
 import { load, save, type Batch } from '../storage';
 import { ImportView } from './ImportView';
@@ -27,6 +27,16 @@ export function App() {
   const [codeErrors, setCodeErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [storageError, setStorageError] = useState('');
+  const [updated, setUpdated] = useState(false);
+
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    // Ob prvi namestitvi ni prejšnje različice, zato ne opozarjamo.
+    if (!sw?.controller) return;
+    const changed = () => setUpdated(true);
+    sw.addEventListener('controllerchange', changed);
+    return () => sw.removeEventListener('controllerchange', changed);
+  }, []);
 
   const failed = useCallback((e: unknown) => setStorageError(`Dostop do shrambe na napravi ni uspel: ${(e as Error)?.message ?? e}`), []);
 
@@ -39,7 +49,9 @@ export function App() {
         if (b)
           setBatch({
             ...b,
-            items: b.items.map((it) => withPurpose({ ...it, purposeManual: it.purposeManual ?? !['', 'Plačilo obveznosti'].includes(it.purpose) })),
+            items: b.items.map((it) =>
+              withPurpose(withShortName({ ...it, purposeManual: it.purposeManual ?? !['', 'Plačilo obveznosti'].includes(it.purpose) })),
+            ),
           });
         // Šele po uspešnem branju se sme shranjevati, sicer bi prazno stanje prepisalo podatke.
         setReady(true);
@@ -115,6 +127,11 @@ export function App() {
         </nav>
       </header>
       <main>
+        {updated && (
+          <p className="box">
+            Na voljo je nova različica. <button onClick={() => location.reload()}>Osveži</button>
+          </p>
+        )}
         {storageError && <p className="box error">{storageError}</p>}
         {payerMissing && tab !== 'nastavitve' && (
           <p className="box warning">
@@ -139,7 +156,7 @@ export function App() {
           />
         )}
       </main>
-      <footer>Podatki ostanejo na tej napravi (razen naziva, če iščete naslov na spletu). Aplikacija ne izvaja plačil; vsakega potrdite v svoji banki.</footer>
+      <footer>Podatki ostanejo na tej napravi (razen naziva, če iščete naslov na spletu). Aplikacija ne izvaja plačil; vsakega potrdite v svoji banki. Različica {__BUILD__}.</footer>
     </>
   );
 }
