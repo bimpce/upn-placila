@@ -78,6 +78,28 @@ function takeSequence(words: Word[], start: number, accept: (sofar: string, next
   return { text, used, conf: Math.min(...used.map((w) => w.conf)), x0: used[0].x0, x1: used.at(-1)!.x1 };
 }
 
+const LOOKALIKE: Record<string, string> = { O: '0', o: '0', D: '0', I: '1', l: '1', '|': '1', Z: '2', S: '5', $: '5', G: '6', B: '8' };
+
+/**
+ * IBAN, v katerem je prepoznavanje številke zamenjalo s črkami (»SIS6 …« namesto »SI56 …«).
+ * Vrne popravljene besede; kontrolo po modulu 97 nato opravi preverjanje, polje pa je označeno.
+ */
+function repairIban(words: Word[], i: number): { used: Word[]; text: string } | null {
+  if (!/^[S5$][I1l|!]/.test(words[i].text)) return null;
+  const used = [words[i]];
+  let raw = words[i].text;
+  while (raw.length < 19 && words[i + used.length]) {
+    raw += words[i + used.length].text;
+    used.push(words[i + used.length]);
+  }
+  if (raw.length !== 19) return null;
+  const body = raw.slice(2);
+  // Večina mora biti že številk, sicer gre za navadno besedo.
+  if (body.replace(/\D/g, '').length < 13) return null;
+  const digits = [...body].map((c) => LOOKALIKE[c] ?? c).join('');
+  return /^\d{17}$/.test(digits) ? { used, text: `SI${digits}` } : null;
+}
+
 /** IBAN je SI + 17 številk (tudi v skupinah). Tako dolgega sklica brez vezajev ni. */
 const startsIban = (words: Word[], i: number) => {
   if (/^SI56/i.test(fixPrefix(words[i].text))) return true;
@@ -103,7 +125,13 @@ function extract(line: Line): Extracted {
   const h = median(words.map(height));
 
   const ibanAt = words.findIndex((_, i) => startsIban(words, i));
-  if (ibanAt >= 0) {
+  const repaired = words.map((_, i) => repairIban(words, i)).find((r) => r !== null);
+  if (repaired && repaired.used.map((w) => w.text).join('') !== repaired.text) {
+    // Zanesljivost 0: uporabnik mora popravljeni IBAN primerjati s sliko.
+    const { used, text } = repaired;
+    out.iban = { text, used, conf: 0, x0: used[0].x0, x1: used.at(-1)!.x1 };
+    remove(used);
+  } else if (ibanAt >= 0) {
     out.iban = takeSequence(words, ibanAt, (sofar, next) => sofar.length < 19 && /^\d+$/.test(next.text) && sofar.length + next.text.length <= 19);
     remove(out.iban.used);
   }

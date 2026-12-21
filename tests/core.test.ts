@@ -185,6 +185,16 @@ describe('razčlenjevanje seznama', () => {
     const r = parseWords(words([...header, [0, 30, "' 2. Nekdo"], [220, 30, 'SI56 0201 0001 2345 678'], [380, 30, 'SI00 1'], [540, 30, '10,00']]));
     expect(r.rows[0]).toMatchObject({ no: '2', name: 'Nekdo' });
   });
+  it('IBAN s črkami namesto številk popravi, označi in ne doda nazivu', () => {
+    const good = iban('020100012345656');
+    const misread = 'SIS' + good.slice(3).replace('0', 'O');
+    for (const text of [misread, misread.replace(/(.{4})(?=.)/g, '$1 ')]) {
+      const r = parseWords(words([...header, [0, 30, '2.'], [50, 30, 'Zavarovalnica'], [220, 30, text], [380, 30, 'SI00 1'], [540, 30, '14,21']]));
+      expect(r.rows[0].name).toBe('Zavarovalnica');
+      expect(r.rows[0].iban.replace(/ /g, '')).toBe('SI' + misread.slice(2).replace('S', '5').replace('O', '0'));
+      expect(r.rows[0].conf.iban).toBe(0);
+    }
+  });
   it('vrstice z neberljivim IBAN ne izpusti', () => {
     const r = parseWords(words([...header, [0, 30, '1.'], [50, 30, 'Nekdo'], [220, 30, '???'], [380, 30, 'SI00 1'], [540, 30, '10,00']]));
     expect(r.rows).toHaveLength(1);
