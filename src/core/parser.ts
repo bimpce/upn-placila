@@ -1,7 +1,7 @@
 // Iz besed s položaji (PDF besedilo ali OCR) sestavi vrstice seznama obveznosti.
 import { tidyText } from './latin2';
 import { formatIban, ibanError } from './iban';
-import { checkReference, compactReference } from './reference';
+import { checkReference, compactReference, fixReference, LOOKALIKE } from './reference';
 import { parseMessage } from './message';
 
 export interface Word {
@@ -83,7 +83,6 @@ function takeSequence(words: Word[], start: number, accept: (sofar: string, next
   return { text, used, conf: Math.min(...used.map((w) => w.conf)), x0: used[0].x0, x1: used.at(-1)!.x1 };
 }
 
-const LOOKALIKE: Record<string, string> = { O: '0', o: '0', D: '0', I: '1', l: '1', '|': '1', Z: '2', S: '5', $: '5', G: '6', B: '8' };
 
 /**
  * IBAN, v katerem je prepoznavanje številke zamenjalo s črkami (»SIS6 …« namesto »SI56 …«).
@@ -131,27 +130,6 @@ function leftoverReference(words: Word[], left: number, right: number): Span | u
   const raw = used.map((w) => w.text).join('').replace(/^[|[\](){}:;.,'"]+|[|[\](){}:;.,'"]+$/g, '');
   if (raw.replace(/\D/g, '').length < 3) return undefined;
   return { text: fixReference(raw) ?? raw, used, conf: 0, x0: used[0].x0, x1: used.at(-1)!.x1 };
-}
-
-/** Sklic s pokvarjeno predpono (»S4129 …«, »SII2 …«). Vrne popravek le, če ga potrdi preverjanje. */
-function fixReference(raw: string): string | null {
-  const text = raw.replace(/[–—]/g, '-');
-  if (!/^[S5$]/.test(text)) return null;
-  const digits = (s: string) => [...s].map((c) => LOOKALIKE[c] ?? c).join('');
-  const candidate = (cut: number) => {
-    const c = `SI${digits(text.slice(cut))}`;
-    return /^SI\d{2}[\d-]+$/.test(c) ? c : null;
-  };
-  const valid = (c: string) => !checkReference(c).error;
-  // Najprej popravek, ki ga potrdi kontrolna številka. Drugi znak je lahko karkoli (»I« prebran kot »4«) ali pa je izpadel.
-  for (const cut of [2, 1, 3]) {
-    const c = candidate(cut);
-    if (c?.startsWith('SI12') && valid(c)) return c;
-  }
-  const c = candidate(2);
-  if (!c) return null;
-  // Brez kontrolne številke: le če predpona očitno pomeni »SI«, ali za SI00 pravilne oblike.
-  return /^[S5$][I1l|!L]/.test(text) || (c.startsWith('SI00') && valid(c)) ? c : null;
 }
 
 interface Extracted {

@@ -412,3 +412,12 @@ it('začetno črko številke pogodbe popravi le z večino in ujemajočimi števi
   expect(correctLeadingLetter('61234567', reads('G1234567 68'))).toBe('61234567');
   expect(correctLeadingLetter('61234567', reads('G1234999 G1234999 G1234999'))).toBe('61234567');
 });
+
+it('v sporočilu popravi »SL12« le, če se ujema kontrolna številka', () => {
+  const si12 = '123456789012' + mod11Digit('123456789012');
+  const wrong = si12.slice(0, -1) + ((Number(si12.at(-1)) + 1) % 10);
+  const read = (ref: string) =>
+    parseWords(words([`IBAN: ${iban('020100012345678')}`, `Referencna stevilka: SL12 ${ref}`, 'Znesek: 5,00'].map((t, i) => [0, i * 16, t] as [number, number, string]))).rows[0];
+  expect(read(si12).reference).toBe('SI12' + si12);
+  expect(read(wrong).reference).toBe('SL12' + wrong);
+});

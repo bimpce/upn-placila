@@ -1,7 +1,7 @@
 // Posamezno plačilo v sporočilu (SMS, e-pošta): podatki so ob oznakah in ne v tabeli.
 import { formatIban, ibanError } from './iban';
 import { tidyText } from './latin2';
-import { checkReference, compactReference } from './reference';
+import { checkReference, compactReference, fixReference } from './reference';
 import type { ParsedRow, ParseResult } from './parser';
 
 export interface TextLine {
@@ -73,6 +73,10 @@ export function parseMessage(lines: TextLine[]): ParseResult | null {
     const [a, r, z, n] = [ibans[i] ?? (ibans.length === 1 ? ibans[0] : undefined), references[i], amounts[i], named[i] ?? named[0]];
     const used = [a, r, z].flatMap((f) => f?.lines ?? []);
     const conf = (f?: Found) => (f ? Math.min(...f.lines.map((l) => l.conf)) : 0);
+    // »SL12 …« in podobno: popravek velja, če ga potrdi preverjanje.
+    const read = compactReference((r?.value ?? '').replace(/\.$/, ''));
+    const fixed = checkReference(read).error ? fixReference(read) : null;
+    const repaired = fixed && !checkReference(fixed).error ? fixed : null;
     const iban = readIban(a?.value ?? '');
     const amount = /\d{1,3}(?:\.\d{3})*,\d{2}|\d+\.\d{2}/.exec(z?.value ?? '')?.[0] ?? '';
     return {
@@ -80,11 +84,11 @@ export function parseMessage(lines: TextLine[]): ParseResult | null {
       name: cleanName(n?.value ?? signed),
       // Neveljavnega ne skrijemo: preverjanje ga označi.
       iban: iban ? formatIban(iban) : (a?.value ?? ''),
-      reference: compactReference((r?.value ?? '').replace(/\.$/, '')),
+      reference: repaired ?? read,
       amount: amount.replace(/^(\d+)\.(\d{2})$/, '$1,$2'),
       purpose: purposes[i],
       // Naziv iz podpisa je sklepanje, zato ga je treba preveriti.
-      conf: { name: n ? conf(n) : 0, iban: iban && !ibanError(iban) ? 100 : conf(a), reference: conf(r), amount: conf(z) },
+      conf: { name: n ? conf(n) : 0, iban: iban && !ibanError(iban) ? 100 : conf(a), reference: repaired ? 0 : conf(r), amount: conf(z) },
       y0: Math.min(...used.map((l) => l.y0)),
       y1: Math.max(...used.map((l) => l.y1)),
     };

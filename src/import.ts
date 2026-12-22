@@ -154,7 +154,8 @@ export async function importFile(file: File, onProgress: (msg: string) => void):
           const word = fullWords.find((w) => w.text.includes(code.slice(1)));
           if (!word) continue;
           const earlier = passes.flatMap((q) => q.result.rows.flatMap((r) => r.purpose?.split(' ') ?? []));
-          const reads = [...earlier, ...(await reread(worker, v.list[0], word))];
+          // Odloča povečani izrez; branja cele slike štejejo le kot dodaten glas za črko.
+          const reads = [...(await reread(worker, v.list[0], word)), ...earlier.filter((r) => /^[A-Z]/.test(r))];
           row.purpose = row.purpose!.replace(code, correctLeadingLetter(code, reads));
         }
       }

@@ -61,3 +61,27 @@ export function checkReference(input: string): ReferenceCheck {
   if (model === '00') return { warnings: [] };
   return { warnings: [`Modela SI${model} aplikacija ne preverja. Sklic skrbno primerjajte z izvirnikom.`], unverified: true };
 }
+
+/** Črke, ki jih prepoznavanje zamenja s številkami. */
+export const LOOKALIKE: Record<string, string> = { O: '0', o: '0', D: '0', I: '1', l: '1', '|': '1', Z: '2', S: '5', $: '5', G: '6', B: '8' };
+
+/** Sklic s pokvarjeno predpono (»S4129 …«, »SII2 …«). Vrne popravek le, če ga potrdi preverjanje. */
+export function fixReference(raw: string): string | null {
+  const text = raw.replace(/[–—]/g, '-');
+  if (!/^[S5$]/.test(text)) return null;
+  const digits = (s: string) => [...s].map((c) => LOOKALIKE[c] ?? c).join('');
+  const candidate = (cut: number) => {
+    const c = `SI${digits(text.slice(cut))}`;
+    return /^SI\d{2}[\d-]+$/.test(c) ? c : null;
+  };
+  const valid = (c: string) => !checkReference(c).error;
+  // Najprej popravek, ki ga potrdi kontrolna številka. Drugi znak je lahko karkoli (»I« prebran kot »4«) ali pa je izpadel.
+  for (const cut of [2, 1, 3]) {
+    const c = candidate(cut);
+    if (c?.startsWith('SI12') && valid(c)) return c;
+  }
+  const c = candidate(2);
+  if (!c) return null;
+  // Brez kontrolne številke: le če predpona očitno pomeni »SI«, ali za SI00 pravilne oblike.
+  return /^[S5$][I1l|!L]/.test(text) || (c.startsWith('SI00') && valid(c)) ? c : null;
+}
