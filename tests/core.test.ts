@@ -12,7 +12,7 @@ import { parseWords, type Word } from '../src/core/parser';
 import { binarize, removeRules, skewAngle } from '../src/core/image';
 import { composePurpose, shorten, withPurpose, withShortName } from '../src/core/compose';
 import { bareName, fromGleif, fromNominatim, preferExact, queryName, sameEntity } from '../src/core/lookup';
-import { mergeResults } from '../src/core/merge';
+import { correctLeadingLetter, mergeResults } from '../src/core/merge';
 import { invertIfDark } from '../src/core/image';
 import { decodeLatin2 } from '../src/core/latin2';
 import { emptySettings, type Item, type Payer } from '../src/core/types';
@@ -401,4 +401,11 @@ it('namen iz sporočila: besedilo od »hitrega« do »znaša«, tudi čez dve vr
   const r = parseWords(words(text.map((t, i) => [0, i * 16, t] as [number, number, string])));
   expect(r.rows[0].purpose).toBe('hitrega kredita po pogodbi st. X1234567');
   expect([...r.rows[0].purpose!].length).toBeLessThanOrEqual(42);
+});
+
+it('začetno črko številke pogodbe popravi le z večino in ujemajočimi številkami', () => {
+  const reads = (r: string) => r.split(' ');
+  expect(correctLeadingLetter('61234567', reads('G1234567. G1234567 G1234567 G1234567 68 61234567'))).toBe('G1234567');
+  expect(correctLeadingLetter('61234567', reads('G1234567 61234567 61234567 61234567'))).toBe('61234567');
+  expect(correctLeadingLetter('61234567', reads('G1234999 G1234999 G1234999'))).toBe('61234567');
 });

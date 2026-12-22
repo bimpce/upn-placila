@@ -1,6 +1,6 @@
 // Branje PDF in slik; vse teče v brskalniku, datoteke ne zapustijo naprave.
 import { binarize, invertIfDark, removeRules, skewAngle } from './core/image';
-import { mergeResults, type Pass } from './core/merge';
+import { correctLeadingLetter, mergeResults, type Pass } from './core/merge';
 import { parseWords, type ParseResult, type Word } from './core/parser';
 
 export interface Imported {
@@ -101,6 +101,28 @@ async function ocrWords(worker: Worker, source: HTMLCanvasElement): Promise<Word
   );
 }
 
+/** Izreže besedo in jo večkrat povečano prebere posebej. */
+async function reread(worker: Worker, source: HTMLCanvasElement, word: Word): Promise<string[]> {
+  const { PSM } = await import('tesseract.js');
+  const pad = (word.y1 - word.y0) * 0.15;
+  const [w, h] = [word.x1 - word.x0 + 2 * pad, word.y1 - word.y0 + 2 * pad];
+  const reads: string[] = [];
+  for (const psm of [PSM.SINGLE_WORD, PSM.SINGLE_LINE]) {
+    await worker.setParameters({ tessedit_pageseg_mode: psm });
+    for (const height of [60, 90, 140]) {
+      const width = Math.round((w * height) / h);
+      const [c, ctx] = canvas(width + 60, height + 60);
+      ctx.imageSmoothingQuality = 'high';
+      // Ozadje v barvi izreza, da rob ne izstopa.
+      ctx.drawImage(source, word.x0 - pad, word.y0 - pad, 1, 1, 0, 0, c.width, c.height);
+      ctx.drawImage(source, word.x0 - pad, word.y0 - pad, w, h, 30, 30, width, height);
+      reads.push((await worker.recognize(c)).data.text.trim());
+    }
+  }
+  await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
+  return reads;
+}
+
 export async function importFile(file: File, onProgress: (msg: string) => void): Promise<Imported> {
   const out: Imported = { pages: [], pageSizes: [], results: [], usedOcr: false };
   let worker: Worker | undefined;
@@ -117,11 +139,21 @@ export async function importFile(file: File, onProgress: (msg: string) => void):
       // Ob tabeli pokažemo izvirne barve; nagnjen posnetek pa poravnan.
       display = resize(straight === c ? c : straight, v.display.width);
       const passes: Pass[] = [];
+      let fullWords: Word[] = [];
       for (const [i, image] of v.list.entries()) {
         reading = i + 1;
-        passes.push({ result: parseWords(await ocrWords(worker, image)), height: image.height });
+        const found = await ocrWords(worker, image);
+        if (i === 0) fullWords = found;
+        passes.push({ result: parseWords(found), height: image.height });
       }
       result = mergeResults(passes);
+      // Številko pogodbe v namenu preberemo še posebej.
+      for (const row of result.rows) {
+        for (const code of row.purpose?.match(/(?<![\p{L}\p{N}])\d{6,}(?![\p{L}\p{N}])/gu) ?? []) {
+          const word = fullWords.find((w) => w.text.includes(code));
+          if (word) row.purpose = row.purpose!.replace(code, correctLeadingLetter(code, await reread(worker, v.list[0], word)));
+        }
+      }
       // Okvirji vrstic morajo biti v točkah prikazane slike.
       const base = passes.reduce((a, b) => (b.result.rows.length > a.result.rows.length ? b : a));
       const k = display.height / base.height;
