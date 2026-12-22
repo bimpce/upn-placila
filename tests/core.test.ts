@@ -13,6 +13,7 @@ import { binarize, removeRules, skewAngle } from '../src/core/image';
 import { composePurpose, shorten, withPurpose, withShortName } from '../src/core/compose';
 import { bareName, fromGleif, fromNominatim, preferExact, queryName, sameEntity } from '../src/core/lookup';
 import { mergeResults } from '../src/core/merge';
+import { invertIfDark } from '../src/core/image';
 import { decodeLatin2 } from '../src/core/latin2';
 import { emptySettings, type Item, type Payer } from '../src/core/types';
 
@@ -365,4 +366,31 @@ it('odstrani kratko smet pred nazivom, če je drugo branje nima', () => {
     result: { rows: [{ no: '4', name, iban: '', reference: '', amount: '', conf: { name: 100, iban: 0, reference: 0, amount: 0 }, y0: 10, y1: 20 }] },
   });
   expect(mergeResults([read('Bi Nekdo d.d.'), read('Nekdo d.d.'), read('Nekdo d.d')]).rows[0].name).toBe('Nekdo d.d.');
+});
+
+describe('sporočilo z enim plačilom', () => {
+  const si12 = '123456789012' + mod11Digit('123456789012');
+  const account = iban('020100012345678');
+  const spaced = account.replace(/(.{4})(?=.)/g, '$1 ');
+  const lines = (texts: string[]): Word[] => words(texts.map((t, i) => [0, i * 16, t] as [number, number, string]));
+  it('prebere račun, sklic v dveh vrsticah, znesek in podpis', () => {
+    const r = parseWords(lines([
+      'Stanje dolga po pogodbi st. X123 znasa 29,51 EUR.', 'Podatki za nakazilo:', `Stevilka racuna: ${spaced}`,
+      'Referencna stevilka: SI12', si12, 'Znesek: 29,51 EUR.', 'Hvala, NLB Lease4Go',
+    ]));
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0]).toMatchObject({ name: 'NLB Lease&Go', iban: spaced, reference: 'SI12' + si12, amount: '29,51' });
+  });
+  it('s strešicami in oznakami IBAN, Sklic, Prejemnik', () => {
+    const r = parseWords(lines(['Prejemnik: Komunala d.o.o.', `IBAN: ${account}`, 'Sklic: SI00 12-34', 'Znesek: 1.250,00 EUR']));
+    expect(r.rows[0]).toMatchObject({ name: 'Komunala d.o.o.', reference: 'SI0012-34', amount: '1.250,00' });
+  });
+  it('navadnega besedila ne šteje za sporočilo', () => {
+    expect(parseWords(lines(['Znesek: 5,00', 'Lep pozdrav'])).rows).toHaveLength(0);
+  });
+  it('obrne temno ozadje', () => {
+    const dark = Uint8ClampedArray.from([20, 20, 20, 230]);
+    expect(invertIfDark(dark)).toBe(true);
+    expect([...dark]).toEqual([235, 235, 235, 25]);
+  });
 });

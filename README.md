@@ -38,6 +38,8 @@ je skupna vsem stranem na naslovu `bimpce.github.io`, zato tam ne objavljajte tu
 
 1. **Nastavitve:** enkrat vnesite ime, ulico in kraj plačnika.
 2. **Uvoz:** naložite sliko ali PDF, ali vnesite ročno.
+   Poleg seznama v tabeli prebere tudi sporočilo z enim plačilom (»Številka računa«, »Referenčna številka«,
+   »Znesek«), tudi s posnetka zaslona v temnem načinu.
 3. **Preverjanje:** primerjajte z izvirnikom, dopolnite naslove, potrdite. Naziv, daljši od 33 znakov,
    se skrajša in označi. Namen plačila se sestavi iz naziva in sklica (brez »SIxx«), največ 42 znakov.
    Manjkajoče naslove lahko na vašo zahtevo poišče na spletu (GLEIF, OpenStreetMap); pošlje se samo naziv.

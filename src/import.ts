@@ -1,5 +1,5 @@
 // Branje PDF in slik; vse teče v brskalniku, datoteke ne zapustijo naprave.
-import { binarize, removeRules, skewAngle } from './core/image';
+import { binarize, invertIfDark, removeRules, skewAngle } from './core/image';
 import { mergeResults, type Pass } from './core/merge';
 import { parseWords, type ParseResult, type Word } from './core/parser';
 
@@ -47,6 +47,17 @@ function resize(source: HTMLCanvasElement, width: number) {
   const [c, ctx] = canvas(width, Math.round((source.height * width) / source.width));
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, 0, 0, c.width, c.height);
+  return c;
+}
+
+/** Za prepoznavanje: besedilo temno na svetlem. */
+function lightBackground(source: HTMLCanvasElement) {
+  const gray = grayOf(source);
+  if (!invertIfDark(gray)) return source;
+  const [c, ctx] = canvas(source.width, source.height);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  for (let i = 0; i < gray.length; i++) img.data.fill(gray[i], i * 4, i * 4 + 3);
+  ctx.putImageData(img, 0, 0);
   return c;
 }
 
@@ -101,8 +112,10 @@ export async function importFile(file: File, onProgress: (msg: string) => void):
     else {
       onProgress('Pripravljam prepoznavanje …');
       worker ??= await ocrEngine((msg) => onProgress(`${msg} (branje ${reading} od 3)`));
-      const v = variants(deskew(c));
-      display = v.display;
+      const straight = deskew(lightBackground(c));
+      const v = variants(straight);
+      // Ob tabeli pokažemo izvirne barve; nagnjen posnetek pa poravnan.
+      display = resize(straight === c ? c : straight, v.display.width);
       const passes: Pass[] = [];
       for (const [i, image] of v.list.entries()) {
         reading = i + 1;

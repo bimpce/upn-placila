@@ -71,3 +71,12 @@ export function removeRules(ink: Uint8Array, w: number, h: number): Uint8Array {
   sweep(w, h, (x, y) => y * w + x, Math.max(60, h / 20));
   return ink.map((v, i) => (erase[i] ? 0 : v));
 }
+
+/** Temno ozadje s svetlim besedilom (posnetek zaslona v temnem načinu) obrne. */
+export function invertIfDark(gray: Uint8ClampedArray): boolean {
+  let dark = 0;
+  for (const v of gray) if (v < 110) dark++;
+  if (dark <= gray.length / 2) return false;
+  for (let i = 0; i < gray.length; i++) gray[i] = 255 - gray[i];
+  return true;
+}

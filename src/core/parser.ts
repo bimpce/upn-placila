@@ -2,6 +2,7 @@
 import { tidyText } from './latin2';
 import { formatIban, ibanError } from './iban';
 import { checkReference, compactReference } from './reference';
+import { parseMessage } from './message';
 
 export interface Word {
   text: string;
@@ -261,6 +262,14 @@ export function parseWords(words: Word[]): ParseResult {
     else loose.push(line);
   }
 
+  // Brez naslovne vrstice in zap. št. to ni seznam, temveč morda sporočilo z oznakami.
+  const hasHeader = lines.some((l) => /zap\.|naziv\s+prejemnika|sklic\s+prejemnika\s+znesek/i.test(l.words.map((w) => w.text).join(' ')));
+  if (!hasHeader && !drafts.some((d) => d.main.no)) {
+    const message = parseMessage(
+      lines.map((l) => ({ text: l.words.map((w) => w.text).join(' '), conf: Math.min(...l.words.map((w) => w.conf)), y0: l.y0, y1: l.y1 })),
+    );
+    if (message) return message;
+  }
   const table = inTable(drafts, h);
   // Prelomljene vrstice pripiši najbližji postavki.
   const above = new Map<Draft, Line[]>();
