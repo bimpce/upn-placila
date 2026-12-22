@@ -394,3 +394,11 @@ describe('sporočilo z enim plačilom', () => {
     expect([...dark]).toEqual([235, 235, 235, 25]);
   });
 });
+
+it('namen iz sporočila: besedilo od »hitrega« do »znaša«, tudi čez dve vrstici', () => {
+  const account = iban('020100012345678');
+  const text = ['Stanje dolga iz naslova hitrega kredita po', 'pogodbi st. X1234567 znasa 29,51 EUR.', `Stevilka racuna: ${account}`, 'Referencna stevilka: SI00 12-34', 'Znesek: 29,51 EUR.'];
+  const r = parseWords(words(text.map((t, i) => [0, i * 16, t] as [number, number, string])));
+  expect(r.rows[0].purpose).toBe('hitrega kredita po pogodbi st. X1234567');
+  expect([...r.rows[0].purpose!].length).toBeLessThanOrEqual(42);
+});

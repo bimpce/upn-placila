@@ -58,6 +58,13 @@ export function mergeResults(passes: Pass[]): ParseResult {
       merged.conf[field] = winner?.conf[field] ?? 0;
       if (!sure && best) merged.differs![field] = others;
     }
+    // Namen: večina izmed branj, ki ga vsebujejo.
+    const purposes = same.map((r) => r?.purpose ?? '');
+    if (purposes.some(Boolean)) {
+      const { best, others, sure } = pick('name', purposes);
+      merged.purpose = best;
+      if (!sure) merged.differs!.purpose = others;
+    }
     merged.no = same.map((r) => r?.no).find(Boolean) ?? '';
     return merged;
   });

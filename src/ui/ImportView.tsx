@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { withPurpose, withShortName } from '../core/compose';
+import { PURPOSE_MAX, shorten, withPurpose, withShortName } from '../core/compose';
 import { applyDirectory, newItem } from '../core/directory';
 import { tidyText } from '../core/latin2';
 import type { FieldKey, Item, Recipient, Settings } from '../core/types';
@@ -17,6 +17,7 @@ function toItems(data: Imported, settings: Settings, directory: Recipient[]): It
         if (row[key] && row.conf[key] < LOW) doubts[key] = 'Nezanesljivo prebrano, primerjajte s sliko.';
       };
       (['name', 'iban', 'reference', 'amount'] as const).forEach(check);
+      if (row.purpose && data.usedOcr) doubts.purpose = 'Prebrano iz slike. Preverite številko pogodbe, črka (npr. G) se lahko prebere kot številka.';
       for (const [key, others] of Object.entries(row.differs ?? {}))
         doubts[key as FieldKey] = others.length
           ? `Branja se razlikujejo (tudi »${others.join('«, »')}«). Primerjajte s sliko.`
@@ -34,6 +35,7 @@ function toItems(data: Imported, settings: Settings, directory: Recipient[]): It
         amount: row.amount,
         doubts,
         box: { page, y0: row.y0, y1: row.y1 },
+        ...(row.purpose ? { purpose: shorten(row.purpose, PURPOSE_MAX), purposeManual: true } : {}),
       });
       return withPurpose(withShortName(applyDirectory(item, directory)));
     }),

@@ -20,11 +20,13 @@ export interface ParsedRow {
   iban: string;
   reference: string;
   amount: string;
+  /** Namen plačila, kadar ga vsebuje sporočilo; sicer se sestavi iz naziva in sklica. */
+  purpose?: string;
   conf: { name: number; iban: number; reference: number; amount: number };
   y0: number;
   y1: number;
   /** Polja, pri katerih se branja iste slike razlikujejo, z drugimi prebranimi vrednostmi. */
-  differs?: Partial<Record<'name' | 'iban' | 'reference' | 'amount', string[]>>;
+  differs?: Partial<Record<'name' | 'iban' | 'reference' | 'amount' | 'purpose', string[]>>;
 }
 
 export interface ParseResult {

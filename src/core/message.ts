@@ -67,6 +67,8 @@ export function parseMessage(lines: TextLine[]): ParseResult | null {
   const named = labelled(lines, NAME_LABEL, () => true);
   const count = Math.max(ibans.length, references.length, amounts.length);
 
+  // Namen: besedilo od »hitrega« do »znaša« (sporočilo o dolgu iz hitrega kredita).
+  const purposes = [...lines.map((l) => l.text).join(' ').matchAll(/\b(hitrega\b.*?)[\s,]+zna[sš]a(?![\p{L}])/giu)].map((m) => tidyText(m[1]));
   const rows = Array.from({ length: count }, (_, i): ParsedRow => {
     const [a, r, z, n] = [ibans[i] ?? (ibans.length === 1 ? ibans[0] : undefined), references[i], amounts[i], named[i] ?? named[0]];
     const used = [a, r, z].flatMap((f) => f?.lines ?? []);
@@ -80,6 +82,7 @@ export function parseMessage(lines: TextLine[]): ParseResult | null {
       iban: iban ? formatIban(iban) : (a?.value ?? ''),
       reference: compactReference((r?.value ?? '').replace(/\.$/, '')),
       amount: amount.replace(/^(\d+)\.(\d{2})$/, '$1,$2'),
+      purpose: purposes[i],
       // Naziv iz podpisa je sklepanje, zato ga je treba preveriti.
       conf: { name: n ? conf(n) : 0, iban: iban && !ibanError(iban) ? 100 : conf(a), reference: conf(r), amount: conf(z) },
       y0: Math.min(...used.map((l) => l.y0)),
