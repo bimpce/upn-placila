@@ -140,7 +140,7 @@ export function App() {
         )}
         {tab === 'uvoz' && <ImportView settings={settings} directory={directory} batch={batch} setBatch={setBatch} go={go} />}
         {tab === 'preveri' && (
-          <ReviewView settings={settings} setSettings={setSettings} directory={directory} batch={batch} issues={issues} setItems={setItems} confirm={confirm} payerMissing={payerMissing} />
+          <ReviewView settings={settings} setSettings={setSettings} directory={directory} batch={batch} issues={issues} setItems={setItems} confirm={confirm} openSettings={() => go('nastavitve')} />
         )}
         {tab === 'kode' && <CodesView batch={batch} codes={codes} codeErrors={codeErrors} busy={busy} go={go} />}
         {tab === 'placaj' && <PayView batch={batch} codes={codes} busy={busy} setBatch={setBatch} go={go} />}

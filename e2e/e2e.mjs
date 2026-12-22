@@ -45,6 +45,11 @@ async function importAndCheck(file) {
   return wrong;
 }
 
+// Brez plačnika je ob gumbu napisan razlog
+await page.getByRole('button', { name: 'Vnesi ročno' }).click();
+await page.getByRole('button', { name: 'Vnesi podatke plačnika' }).waitFor();
+assert.ok(await page.getByRole('button', { name: /Potrdi in ustvari kode/ }).isDisabled());
+
 // Nastavitve plačnika
 await tab('Nastavitve');
 await page.getByLabel('Ime in priimek').fill('Janez Čebelič');

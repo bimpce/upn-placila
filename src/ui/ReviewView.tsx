@@ -5,7 +5,7 @@ import { findAddress, type Address } from '../core/lookup';
 import { newItem } from '../core/directory';
 import { compact } from '../core/iban';
 import type { FieldKey, Item, Recipient, Settings } from '../core/types';
-import type { Issue } from '../core/validate';
+import { payerErrors, type Issue } from '../core/validate';
 import { checkReference } from '../core/reference';
 import type { Batch } from '../storage';
 
@@ -17,10 +17,11 @@ interface Props {
   issues: Map<string, Issue[]>;
   setItems: (items: Item[], changed?: string) => void;
   confirm: () => void;
-  payerMissing: boolean;
+  openSettings: () => void;
 }
 
-export function ReviewView({ settings, setSettings, directory, batch, issues, setItems, confirm, payerMissing }: Props) {
+export function ReviewView({ settings, setSettings, directory, batch, issues, setItems, confirm, openSettings }: Props) {
+  const payer = payerErrors(settings.payer);
   const [selected, setSelected] = useState<string>();
   const { items } = batch;
 
@@ -220,7 +221,13 @@ export function ReviewView({ settings, setSettings, directory, batch, issues, se
             ))}
           {missing.length > 0 && <p className="box error">V zaporedju manjkajo zap. št.: {missing.join(', ')}.</p>}
           {bad > 0 && <p className="box warning">Postavke z napakami ({bad}) ne bodo dobile kode.</p>}
-          <button className="primary" disabled={payerMissing || bad === items.length} onClick={confirm}>
+          {payer.length > 0 && (
+            <div className="box error">
+              Kod še ni mogoče ustvariti, ker manjkajo vaši podatki (plačnik): {payer.join(' ')}{' '}
+              <button onClick={openSettings}>Vnesi podatke plačnika</button>
+            </div>
+          )}
+          <button className="primary" disabled={payer.length > 0 || bad === items.length} onClick={confirm}>
             Potrdi in ustvari kode ({items.length - bad})
           </button>
         </div>
