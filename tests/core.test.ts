@@ -407,5 +407,8 @@ it('začetno črko številke pogodbe popravi le z večino in ujemajočimi števi
   const reads = (r: string) => r.split(' ');
   expect(correctLeadingLetter('61234567', reads('G1234567. G1234567 G1234567 G1234567 68 61234567'))).toBe('G1234567');
   expect(correctLeadingLetter('61234567', reads('G1234567 61234567 61234567 61234567'))).toBe('61234567');
+  // Nepovezane besede ne štejejo; en sam glas za črko ni dovolj.
+  expect(correctLeadingLetter('61234567', reads('hitrega st. G1234567 61234567 G1234567 G1234567'))).toBe('G1234567');
+  expect(correctLeadingLetter('61234567', reads('G1234567 68'))).toBe('61234567');
   expect(correctLeadingLetter('61234567', reads('G1234999 G1234999 G1234999'))).toBe('61234567');
 });

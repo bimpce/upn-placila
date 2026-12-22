@@ -72,13 +72,14 @@ export function mergeResults(passes: Pass[]): ParseResult {
 }
 
 /**
- * Številka pogodbe iz več ponovnih branj izreza. V celotni sliki se začetna črka (»G«) rada prebere
- * kot številka (»6«). Zamenja se samo prvi znak, če se vsi ostali ujemajo in se strinja večina branj.
+ * Številka pogodbe iz več branj. V celotni sliki se začetna črka (»G«) rada prebere kot številka (»6«).
+ * Zamenja se samo prvi znak: vsi ostali se morajo ujemati, črko pa mora videti več branj kot številko.
  */
 export function correctLeadingLetter(code: string, reads: string[]): string {
-  const letters = reads
+  const same = reads
     .map((r) => r.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
-    .filter((r) => /^[A-Z]/.test(r) && r.length === code.length && r.slice(1) === code.slice(1));
-  const best = [...letters].sort((a, b) => letters.filter((x) => x === b).length - letters.filter((x) => x === a).length)[0];
-  return best && letters.filter((x) => x === best).length * 2 > reads.length ? best : code;
+    .filter((r) => r.length === code.length && r.slice(1) === code.slice(1));
+  const count = (v: string) => same.filter((x) => x === v).length;
+  const best = same.filter((r) => /^[A-Z]/.test(r)).sort((a, b) => count(b) - count(a))[0];
+  return best && count(best) >= 2 && count(best) > count(code) ? best : code;
 }

@@ -150,8 +150,12 @@ export async function importFile(file: File, onProgress: (msg: string) => void):
       // Številko pogodbe v namenu preberemo še posebej.
       for (const row of result.rows) {
         for (const code of row.purpose?.match(/(?<![\p{L}\p{N}])\d{6,}(?![\p{L}\p{N}])/gu) ?? []) {
-          const word = fullWords.find((w) => w.text.includes(code));
-          if (word) row.purpose = row.purpose!.replace(code, correctLeadingLetter(code, await reread(worker, v.list[0], word)));
+          // Prvo branje je besedo morda prebralo drugače (s črko), zato iščemo po preostalih številkah.
+          const word = fullWords.find((w) => w.text.includes(code.slice(1)));
+          if (!word) continue;
+          const earlier = passes.flatMap((q) => q.result.rows.flatMap((r) => r.purpose?.split(' ') ?? []));
+          const reads = [...earlier, ...(await reread(worker, v.list[0], word))];
+          row.purpose = row.purpose!.replace(code, correctLeadingLetter(code, reads));
         }
       }
       // Okvirji vrstic morajo biti v točkah prikazane slike.
