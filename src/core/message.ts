@@ -1,6 +1,6 @@
 // Posamezno plačilo v sporočilu (SMS, e-pošta): podatki so ob oznakah in ne v tabeli.
 import { formatIban, ibanError } from './iban';
-import { tidyText } from './latin2';
+import { fixAmpersand, tidyText } from './latin2';
 import { checkReference, compactReference, fixReference } from './reference';
 import type { ParsedRow, ParseResult } from './parser';
 
@@ -18,12 +18,11 @@ const AMOUNT_LABEL = /(?:znesek(?:\s+pla[cč]ila)?|za\s+pla[cč]ilo)\s*:/i;
 const NAME_LABEL = /(?:prejemnik|upnik)\s*:/i;
 const SIGNATURE = /^(?:hvala|lep(?:o)?\s+pozdrav(?:ljeni)?|s\s+spo[sš]tovanjem)\b[\s,.!:]*/i;
 
-/** Končno piko stavka odstrani, piko kratice (»d.o.o.«) pusti. Znak & se pogosto prebere kot 4. */
+/** Končno piko stavka odstrani, piko kratice (»d.o.o.«) pusti. */
 const cleanName = (s: string) =>
-  tidyText(s)
+  fixAmpersand(tidyText(s))
     .replace(/[\s,!]+$/, '')
-    .replace(/(?<!\.\p{L})\.$/u, '')
-    .replace(/(?<=\p{Ll})4(?=\p{Lu})/gu, '&');
+    .replace(/(?<!\.\p{L})\.$/u, '');
 
 const after = (text: string, label: RegExp) => {
   const m = label.exec(text);

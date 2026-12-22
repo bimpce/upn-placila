@@ -31,3 +31,6 @@ export function tidyText(text: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+/** Znak & prepoznavanje prebere kot 4, 6, 8, £ ipd. Popravi le med besedama v slogu »Lease&Go«. */
+export const fixAmpersand = (s: string) => s.replace(/(?<=\p{Ll})[468£$§%](?=\p{Lu}\p{Ll})/gu, '&');

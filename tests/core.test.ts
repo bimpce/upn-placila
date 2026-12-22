@@ -14,6 +14,7 @@ import { composePurpose, shorten, withPurpose, withShortName } from '../src/core
 import { bareName, fromGleif, fromNominatim, preferExact, queryName, sameEntity } from '../src/core/lookup';
 import { correctLeadingLetter, mergeResults } from '../src/core/merge';
 import { invertIfDark } from '../src/core/image';
+import { fixAmpersand } from '../src/core/latin2';
 import { decodeLatin2 } from '../src/core/latin2';
 import { emptySettings, type Item, type Payer } from '../src/core/types';
 
@@ -420,4 +421,9 @@ it('v sporočilu popravi »SL12« le, če se ujema kontrolna številka', () => {
     parseWords(words([`IBAN: ${iban('020100012345678')}`, `Referencna stevilka: SL12 ${ref}`, 'Znesek: 5,00'].map((t, i) => [0, i * 16, t] as [number, number, string]))).rows[0];
   expect(read(si12).reference).toBe('SI12' + si12);
   expect(read(wrong).reference).toBe('SL12' + wrong);
+});
+
+it('popravi znak &, prebran kot številka ali £', () => {
+  for (const c of ['4', '6', '8', '£']) expect(fixAmpersand(`NLB Lease${c}Go`)).toBe('NLB Lease&Go');
+  for (const keep of ['Studio 54', 'B2B Plus', 'Blok6', 'A4 Tisk', 'Lease&Go']) expect(fixAmpersand(keep)).toBe(keep);
 });

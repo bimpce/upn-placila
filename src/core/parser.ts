@@ -1,5 +1,5 @@
 // Iz besed s položaji (PDF besedilo ali OCR) sestavi vrstice seznama obveznosti.
-import { tidyText } from './latin2';
+import { fixAmpersand, tidyText } from './latin2';
 import { formatIban, ibanError } from './iban';
 import { checkReference, compactReference, fixReference, LOOKALIKE } from './reference';
 import { parseMessage } from './message';
@@ -307,7 +307,7 @@ export function parseWords(words: Word[]): ParseResult {
     const nameWords = [...nameBefore, ...nameMain, ...nameAfter];
     return {
       no: main.no ?? '',
-      name: tidyText(nameWords.map((w) => w.text).join(' ').replace(/\|/g, '').replace(/(\p{L})(?=(?:D\.O\.O|D\.D)\.?$)/u, '$1 ')),
+      name: fixAmpersand(tidyText(nameWords.map((w) => w.text).join(' ').replace(/\|/g, '').replace(/(\p{L})(?=(?:D\.O\.O|D\.D)\.?$)/u, '$1 '))),
       iban: iban ? formatIban(iban) : '',
       reference: compactReference(reference),
       // Decimalna pika, prebrana namesto vejice.
