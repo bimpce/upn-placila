@@ -224,6 +224,18 @@ describe('razčlenjevanje seznama', () => {
     expect(r.iban.replace(/ /g, '')).toBe(good);
     expect(r).toMatchObject({ reference: 'SI12' + si12, name: 'LEASE GO D.O.O.', amount: '20,65' });
   });
+  it('noge dokumenta ne šteje za postavko', () => {
+    const table: [number, number, string][] = [
+      ...header,
+      [0, 30, '1.'], [50, 30, 'Prvi'], [220, 30, 'SI56 0201 0001 2345 678'], [380, 30, 'SI00 1'], [540, 30, '10,00'],
+      [0, 45, '2.'], [50, 45, 'Drugi'], [220, 45, 'SI56 0201 0001 2345 678'], [380, 45, 'SI00 2'], [540, 45, '20,00'],
+    ];
+    const footer: [number, number, string][] = [[0, 200, 'p.p. registrirana IBAN: SI56 3300 0330 0000 034. SWIFT koda: ABCDSI22. Znesek kapitala: 89.958.958,47']];
+    expect(parseWords(words([...table, ...footer])).rows.map((r) => r.name)).toEqual(['Prvi', 'Drugi']);
+    // Vrstica v stolpcih tabele, ki ji zap. št. ni bila prebrana, ostane.
+    const unnumbered: [number, number, string][] = [[50, 60, 'Tretji'], [220, 60, 'SI56 0201 0001 2345 678'], [380, 60, 'SI00 3'], [540, 60, '30,00']];
+    expect(parseWords(words([...table, ...unnumbered, ...footer])).rows.map((r) => r.name)).toEqual(['Prvi', 'Drugi', 'Tretji']);
+  });
   it('vrstice z neberljivim IBAN ne izpusti', () => {
     const r = parseWords(words([...header, [0, 30, '1.'], [50, 30, 'Nekdo'], [220, 30, '???'], [380, 30, 'SI00 1'], [540, 30, '10,00']]));
     expect(r.rows).toHaveLength(1);

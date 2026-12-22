@@ -226,6 +226,21 @@ interface Draft {
   y1: number;
 }
 
+/**
+ * Noga dokumenta lahko vsebuje IBAN in znesek (npr. podatke banke). Če ima seznam zap. št., se vrstica
+ * brez nje sprejme le, če se vsaj v dveh stolpcih (IBAN, sklic, znesek) ujema z ostalimi vrsticami.
+ */
+function inTable(drafts: Draft[], h: number): Draft[] {
+  const numbered = drafts.filter((d) => d.main.no);
+  if (numbered.length < 2) return drafts;
+  const columns = [(e: Extracted) => e.iban?.x0, (e: Extracted) => e.reference?.x0, (e: Extracted) => e.amount?.x1].map((x) => ({
+    x,
+    at: median(numbered.map((d) => x(d.main)).filter((v): v is number => v !== undefined)),
+  }));
+  const aligned = (e: Extracted) => columns.filter(({ x, at }) => x(e) !== undefined && Math.abs(x(e)! - at) <= h * 3).length;
+  return drafts.filter((d) => d.main.no || aligned(d.main) >= 2);
+}
+
 export function parseWords(words: Word[]): ParseResult {
   const lines = groupLines(words.filter((w) => w.text.trim()));
   const h = median(words.map(height));
@@ -246,12 +261,13 @@ export function parseWords(words: Word[]): ParseResult {
     else loose.push(line);
   }
 
+  const table = inTable(drafts, h);
   // Prelomljene vrstice pripiši najbližji postavki.
   const above = new Map<Draft, Line[]>();
   const reach = h * 1.3;
   for (const line of loose) {
-    const prev = [...drafts].reverse().find((d) => d.y0 < line.y0);
-    const next = drafts.find((d) => d.y0 > line.y0);
+    const prev = [...table].reverse().find((d) => d.y0 < line.y0);
+    const next = table.find((d) => d.y0 > line.y0);
     const gapPrev = prev ? line.y0 - prev.y1 : Infinity;
     const gapNext = next ? next.y0 - line.y1 : Infinity;
     if (prev && gapPrev <= gapNext && gapPrev <= reach) {
@@ -260,7 +276,7 @@ export function parseWords(words: Word[]): ParseResult {
     } else if (next && gapNext <= reach) above.set(next, [...(above.get(next) ?? []), line]);
   }
 
-  const rows = drafts.map((d): ParsedRow => {
+  const rows = table.map((d): ParsedRow => {
     const { main } = d;
     let iban = main.iban?.text ?? '';
     let reference = main.reference?.text ?? '';

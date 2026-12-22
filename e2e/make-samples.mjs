@@ -25,7 +25,10 @@ const html = `<meta charset="utf-8"><style>body{font:15px Arial;margin:30px;widt
 td,th{border:1px solid #333;padding:8px 10px;vertical-align:top;text-align:left}td:last-child{text-align:right}</style>
 <h3>Seznam mesečnih obveznosti</h3><table><tr><th>Zap. št.</th><th>Naziv prejemnika</th><th>Račun prejemnika</th><th>Sklic prejemnika</th><th>Znesek obveznosti (EUR)</th></tr>
 ${rows.map((r) => `<tr><td>${r.no}.</td><td>${r.name}</td><td>${spaced(r.iban)}</td><td>${r.ref.join('<br>')}</td><td>${r.amount}</td></tr>`).join('')}
-<tr><td></td><td>Skupaj</td><td></td><td></td><td>${total}</td></tr></table>`;
+<tr><td></td><td>Skupaj</td><td></td><td></td><td>${total}</td></tr></table>
+<p style="margin-top:60px">Pozivamo vas, da neplačano obveznost poravnate sami.</p>
+<p style="font-size:12px">Banka Primer d.d., registrirana IBAN: SI56 3300 0330 0000 034, SWIFT koda: ABCDSI22.<br>
+Znesek osnovnega kapitala: 89.958.958,47 EUR (devetinosemdeset milijonov).</p>`;
 
 export async function makeSamples(dir) {
   mkdirSync(dir, { recursive: true });
